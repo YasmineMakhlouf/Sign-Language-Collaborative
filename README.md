@@ -542,4 +542,4 @@ Each third-party component remains under its own licence. This repository does n
 
 ## Author
 
-**Yasmine Makhlouf**, Computer Science, University of Balamand. Individual senior project.
+**Yasmine Makhlouf & Loubna Chender**, Computer Science, University of Balamand.
