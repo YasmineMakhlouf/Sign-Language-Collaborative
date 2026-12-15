@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: HoloSphere
+  m_Shader: {fileID: 4800000, guid: 7ea8aab3ba787954185904156e091182, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BackFace: 0.35
+    - _FillIntensity: 0.08
+    - _GridIntensity: 0.35
+    - _GridLatitudes: 12
+    - _GridLongitudes: 24
+    - _GridWidth: 1
+    - _RimIntensity: 1.4
+    - _RimPower: 2.6
+    - _ScanIntensity: 0.12
+    - _ScanSpeed: 0.08
+    m_Colors:
+    - _FillColor: {r: 0.11999995, g: 0.079999976, b: 0.29999998, a: 1}
+    - _GridColor: {r: 0.45, g: 0.54999995, b: 1, a: 1}
+    - _RimColorA: {r: 0.62, g: 0.35999998, b: 1, a: 1}
+    - _RimColorB: {r: 0.24999997, g: 0.9, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

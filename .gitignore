@@ -1,0 +1,118 @@
+# Unity generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+**/Assets/_Recovery/
+/Sign Language/.utmp/
+sysinfo.txt
+crashlytics-build.properties
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Stray empty Unity project created when the repository root was opened in Unity.
+# The real project lives in "Sign Language/"; these root folders hold only defaults.
+/Assets/
+/Assets.meta
+/Packages/
+/ProjectSettings/
+
+# IDE generated files
+.vs/
+.vscode/
+.idea/
+.history/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# Office lock files
+~$*
+
+# Backups
+*.bak
+*.bak.meta
+*.orig
+
+# Supabase client settings (publishable key) - local only, never committed
+**/Assets/Resources/SupabaseSettings.asset
+**/Assets/Resources/SupabaseSettings.asset.meta
+
+# Supabase CLI local state and credentials (Edge Function source stays tracked)
+/Supabase/.temp/
+**/supabase/.temp/
+**/supabase/.branches/
+**/supabase/functions/.env
+**/supabase/functions/**/.env
+
+# MediaPipe Unity Plugin package (290 MB, over GitHub's file limit). Download v0.16.3 .tgz from
+# https://github.com/homuler/MediaPipeUnityPlugin/releases/tag/v0.16.3 into Sign Language/Packages/
+**/Packages/com.github.homuler.mediapipe-*.tgz
+
+# Firebase Unity SDK packages (Firebase App 14.2.0 is 61 MB). Download them as described in README.md (Installation and setup)
+**/Packages/com.google.firebase.app-*.tgz
+**/Packages/com.google.firebase.messaging-*.tgz
+**/Packages/com.google.external-dependency-manager-*.tgz
+
+# Firebase / Google project configuration and credentials - local only, never committed
+**/Assets/google-services.json
+**/Assets/google-services.json.meta
+**/Assets/GoogleService-Info.plist
+**/Assets/GoogleService-Info.plist.meta
+**/Assets/StreamingAssets/google-services-desktop.json
+**/Assets/StreamingAssets/google-services-desktop.json.meta
+**/Assets/Plugins/Android/FirebaseApp.androidlib/
+**/Assets/Plugins/Android/FirebaseApp.androidlib.meta
+**/Assets/Plugins/Android/MessagingUnityPlayerActivity.java
+**/Assets/Plugins/Android/MessagingUnityPlayerActivity.java.meta
+**/Assets/GeneratedLocalRepo/
+**/Assets/GeneratedLocalRepo.meta
+google-services*.json
+google-services*.json.meta
+GoogleService-Info*.plist
+GoogleService-Info*.plist.meta
+*firebase-adminsdk*.json
+**/service-account*.json
+**/serviceAccount*.json
+
+# Local MCP / agent configuration
+.mcp.json
+**/.claude/settings.local.json
+
+# Builds and private credentials
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+.env
+.env.*
+!.env.example

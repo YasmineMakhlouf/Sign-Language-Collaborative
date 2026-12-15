@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3272f401fcd14c44bde4f7a769ad865, type: 3}
+  m_Name: ReactionCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::SawtakBeidak.Community.UI.ReactionCatalog
+  reactions:
+  - key: like
+    label: Like
+    icon: {fileID: 21300000, guid: 54c56fcd2f48a7b41beed27dcac82dea, type: 3}
+    color: {r: 0.49411765, g: 0.78431374, b: 1, a: 1}
+  - key: love
+    label: Love
+    icon: {fileID: 21300000, guid: eefdfcc234c92ba4e91856c6091aca36, type: 3}
+    color: {r: 1, g: 0.47843137, b: 0.6039216, a: 1}
+  - key: laugh
+    label: Haha
+    icon: {fileID: 21300000, guid: 7a7a7be8ee8eddc4d89d16a09569c0be, type: 3}
+    color: {r: 1, g: 0.7882353, b: 0.2901961, a: 1}
+  - key: wow
+    label: Wow
+    icon: {fileID: 21300000, guid: fa1cbc0d7a84b654b8d0e81b6b6958fc, type: 3}
+    color: {r: 1, g: 0.7019608, b: 0.36078432, a: 1}
+  - key: sad
+    label: Sad
+    icon: {fileID: 21300000, guid: 7767e3fbb6403d24ebb5edbf4a8ef4b6, type: 3}
+    color: {r: 0.62352943, g: 0.7176471, b: 1, a: 1}
+  - key: clap
+    label: Bravo
+    icon: {fileID: 21300000, guid: 367724bd0f8f8744fb67fe6ca2e0b788, type: 3}
+    color: {r: 0.7882353, g: 0.69803923, b: 1, a: 1}

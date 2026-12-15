@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using SawtakBeidak.Games;
+using SawtakBeidak.Learning;
+using SawtakBeidak.SignUniverse;
+
+public static class SignUniverseStandaloneTest
+{
+    private static int passed, failed;
+
+    private static void Check(string label, bool ok, string detail = "")
+    {
+        if (ok) passed++; else failed++;
+        Console.WriteLine((ok ? "PASS  " : "FAIL  ") + label + (ok || detail.Length == 0 ? "" : "   " + detail));
+    }
+
+    public static readonly string[][] NameVectors =
+    {
+        new[] { "نور", "ok", "nun,waw,ra", "" },
+        new[] { "ياسمين", "ok", "ya,aleff,seen,meem,ya,nun", "" },
+        new[] { "سارة", "ok", "seen,aleff,ra,toot", "" },
+        new[] { "محمد", "ok", "meem,haa,meem,dal", "" },
+        new[] { "علا", "ok", "ain,la", "" },
+        new[] { "لانا", "ok", "la,nun,aleff", "" },
+        new[] { "الياس", "ok", "aleff,laam,ya,aleff,seen", "" },
+        new[] { "ليان", "ok", "laam,ya,aleff,nun", "" },
+        new[] { "تالا", "ok", "taa,aleff,la", "" },
+        new[] { "ظافر", "ok", "dha,aleff,fa,ra", "" },
+        new[] { "طه", "ok", "ta,ha", "" },
+        new[] { "  نور   الهدى ", "unsupported_letters", "", "نور الهدي" },
+        new[] { "نور الهدي", "ok", "nun,waw,ra,aleff,laam,ha,dal,ya", "" },
+        new[] { "مُحَمَّد", "ok", "meem,haa,meem,dal", "" },
+        new[] { "نــور", "ok", "nun,waw,ra", "" },
+        new[] { "نور\tعلي", "ok", "nun,waw,ra,ain,laam,ya", "" },
+        new[] { "أحمد", "unsupported_letters", "", "احمد" },
+        new[] { "إيمان", "unsupported_letters", "", "ايمان" },
+        new[] { "آدم", "unsupported_letters", "", "ادم" },
+        new[] { "مصطفى", "unsupported_letters", "", "مصطفي" },
+        new[] { "هناء", "unsupported_letters", "", "" },
+        new[] { "رئيف", "unsupported_letters", "", "" },
+        new[] { "مؤمن", "unsupported_letters", "", "" },
+        new[] { "کریم", "unsupported_letters", "", "كريم" },
+        new[] { "Yasmine", "invalid_characters", "", "" },
+        new[] { "نور1", "invalid_characters", "", "" },
+        new[] { "نور!", "invalid_characters", "", "" },
+        new[] { "نور😀", "invalid_characters", "", "" },
+        new[] { "", "empty", "", "" },
+        new[] { "    ", "empty", "", "" },
+        new[] { "ـــ", "empty", "", "" },
+        new[] { "ن", "too_short", "", "" },
+        new[] { "لا", "too_short", "", "" },
+        new[] { "نور علي سارة محمد", "too_many_words", "", "" },
+        new[] { "عبدالرحمنعبدالرحمن", "too_long", "", "" },
+        new[] { "ابتثجحخدذرزسشصضطظعغفقكلمنهوي ابتثجحخدذرزسش", "too_long", "", "" },
+    };
+
+    public static int Main(string[] args)
+    {
+        string manifest = args.Length > 0 ? args[0] : "MANIFEST.json";
+        string placementFile = args.Length > 1 ? args[1] : "placement_vectors.txt";
+
+        var classes = Regex.Matches(File.ReadAllText(manifest).Split(new[] { "\"classes\"" }, StringSplitOptions.None)[1].Split(']')[0], "\"([a-z]+)\"")
+            .Cast<Match>().Select(m => m.Groups[1].Value).ToList();
+        Check("Alphabet model has 31 classes", classes.Count == 31, classes.Count.ToString());
+        var spellable = LetterCatalog.All.Select(l => l.Id).Where(id => id != "al").ToList();
+        Check("every LetterCatalog letter is a model class", LetterCatalog.All.All(l => classes.Contains(l.Id)));
+        foreach (var letter in LetterCatalog.All)
+            if (letter.Id != "al")
+                Check($"ArabicFor({letter.Id}) = LetterCatalog {letter.Arabic}", ArabicNameSpeller.ArabicFor(letter.Id) == letter.Arabic, ArabicNameSpeller.ArabicFor(letter.Id));
+        var used = new HashSet<string>();
+        foreach (var letter in LetterCatalog.All)
+        {
+            if (letter.Id == "al") continue;
+            var s = ArabicNameSpeller.Spell(letter.Arabic + letter.Arabic);
+            if (s.Ok) foreach (var id in s.Letters) used.Add(id);
+            Check($"'{letter.Arabic}{letter.Arabic}' spells as {letter.Id} twice", s.Ok && s.Letters.Count == 2 && s.Letters.All(x => x == letter.Id),
+                s.Issue + " " + string.Join(",", s.Letters));
+        }
+        Check("speller only produces model classes", used.All(classes.Contains));
+        Check("30 of the 31 classes are used by names ('al' is never inferred)", used.Count == 30 && !used.Contains("al"), used.Count.ToString());
+
+        foreach (var v in NameVectors)
+        {
+            var s = ArabicNameSpeller.Spell(v[0]);
+            string code = s.Ok ? "ok" : ArabicNameSpeller.ServerCode(s.Issue);
+            string letters = string.Join(",", s.Letters);
+            bool ok = code == v[1] && letters == v[2] && (s.Suggestion ?? "") == v[3];
+            Check($"Spell '{v[0].Replace("\t", "\\t")}' -> {v[1]} {v[2]} {v[3]}", ok, $"got {code} [{letters}] suggestion '{s.Suggestion}'");
+        }
+        var mohammad = ArabicNameSpeller.Spell("مُحَمَّد");
+        Check("diacritics are kept in the shown name", mohammad.Name == "مُحَمَّد".Normalize(NormalizationForm.FormC) && mohammad.Plain == "محمد");
+        var spaced = ArabicNameSpeller.Spell("  نور ‌  علي ");
+        Check("spaces / ZWNJ collapse to one space, trimmed", spaced.Name == "نور علي", "'" + spaced.Name + "'");
+        var decomposed = ArabicNameSpeller.Spell("آدم");
+        Check("NFC: a decomposed آ is composed, so it is reported as unsupported آ", decomposed.Issue == NameIssue.UnsupportedLetters && decomposed.Unsupported == "آ",
+            decomposed.Issue + " " + decomposed.Unsupported);
+        Check("a suggestion is never applied automatically", ArabicNameSpeller.Spell("أحمد").Name == "أحمد");
+        File.WriteAllLines(args.Length > 2 ? args[2] : "name_vectors.txt", NameVectors.Select(v => string.Join("|", v)));
+
+        string nour = ArabicShaper.Shape("نور");
+        Check("نور shaped: ن initial + و final + ر", nour.Contains('ﻧ') && nour.Contains('ﻮ') && nour.Contains('ر') && nour.Length == 3,
+            string.Join(" ", nour.Select(c => ((int)c).ToString("X4"))));
+        string ola = ArabicShaper.Shape("علا");
+        Check("علا shaped with the لا ligature", ola.Contains('ﻼ') || ola.Contains('ﻻ'), string.Join(" ", ola.Select(c => ((int)c).ToString("X4"))));
+        string yasmine = ArabicShaper.Shape("ياسمين");
+        Check("ياسمين shaped: no isolated presentation forms left", !yasmine.Any(c => c >= 'ﺀ' && c <= 'ﻼ' && IsIsolatedForm(c)), Hex(yasmine));
+        Check("shaping is deterministic (labels never re-shape differently while turning)", ArabicShaper.Shape("ياسمين") == yasmine);
+        string harakat = ArabicShaper.Shape("مُحَمَّد");
+        Check("diacritics survive shaping", harakat.Contains('ُ') && harakat.Contains('ّ'), Hex(harakat));
+
+        int placementOk = 0, placementCount = 0;
+        foreach (var line in File.ReadAllLines(placementFile))
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            var p = line.Split(' ');
+            UniversePlacement.FromUserId(p[0], out double lat, out double lon, out int tile);
+            placementCount++;
+            if (Math.Abs(lat - double.Parse(p[1], CultureInfo.InvariantCulture)) < 1e-6 && Math.Abs(lon - double.Parse(p[2], CultureInfo.InvariantCulture)) < 1e-6
+                && tile == int.Parse(p[3])) placementOk++;
+        }
+        Check($"placement = reference formula ({placementOk}/{placementCount})", placementOk == placementCount && placementCount >= 40);
+        UniversePlacement.FromUserId("6513270E-269E-0D37-F2A7-4DE452E6B438", out double la1, out double lo1, out _);
+        UniversePlacement.FromUserId("6513270e-269e-0d37-f2a7-4de452e6b438", out double la2, out double lo2, out _);
+        Check("placement ignores id letter case (Postgres prints uuids in lower case)", la1 == la2 && lo1 == lo2);
+        double minLat = 90, maxLat = -90;
+        for (int i = 0; i < 20000; i++)
+        {
+            UniversePlacement.FromUserId(Guid.NewGuid().ToString(), out double lat, out _, out int tile);
+            minLat = Math.Min(minLat, lat); maxLat = Math.Max(maxLat, lat);
+            if (tile < 0 || tile >= UniversePlacement.TileCount) { Check("tile in range", false, tile.ToString()); break; }
+        }
+        Check("latitudes stay inside -70..70", minLat >= -70.0001 && maxLat <= 70.0001, $"{minLat:0.00}..{maxLat:0.00}");
+        UniversePlacement.ToUnit(0, 0, out float fx, out float fy, out float fz);
+        Check("lat 0 / lon 0 faces the camera (-z)", Math.Abs(fz + 1) < 1e-6 && Math.Abs(fx) < 1e-6 && Math.Abs(fy) < 1e-6);
+        UniversePlacement.ToUnit(0, 90, out fx, out _, out _);
+        Check("positive longitude is to the right (+x)", fx > 0.999f);
+
+        var store = new UniverseStore(4, ArabicShaper.Shape);
+        int a = store.Upsert("a", "نور", 10, 20, 100, 1, false);
+        int b = store.Upsert("b", "علي", -10, -20, 101, 2, true);
+        Check("store: two entries, stable slots", store.Count == 2 && a == 0 && b == 1);
+        Check("store: name shaped once on insert", store.ShapedName(a) == ArabicShaper.Shape("نور"));
+        int gen = store.Generation(a);
+        store.Remove("a");
+        Check("store: removal frees the slot and bumps its generation", !store.IsAlive(a) && store.Generation(a) == gen + 1 && store.Count == 1);
+        int c = store.Upsert("c", "سارة", 0, 0, 102, 3, false);
+        Check("store: freed slot reused", c == a && store.UserId(c) == "c");
+        store.Upsert("b", "علي", -10, -20, 101, 2, true);
+        Check("store: upsert of a known user doesn't duplicate", store.Count == 2);
+        for (int i = 0; i < 50; i++) store.Upsert("g" + i, "نور", 0, 0, 5, 100 + i, false, asRegion: true);
+        Check("store: grows past its initial capacity", store.Count == 52 && store.RegionCount == 50);
+        store.EvictRegion(20, new HashSet<int>());
+        Check("store: region eviction keeps the newest 20", store.RegionCount == 20 && store.SlotOf("g49") >= 0 && store.SlotOf("g0") < 0);
+        store.EvictRegion(0, new HashSet<int> { 5 });
+        Check("store: regions on screen are never evicted", store.RegionCount == 20);
+        store.SetTileTotals(new[] { new KeyValuePair<int, int>(5, 1000) }, 1000);
+        Check("store: tile totals vs loaded", store.TileTotal(5) == 1000 && store.TileLoaded(5) == 20 && store.HasUnloaded);
+
+        var mixed = new UniverseStore(8, ArabicShaper.Shape);
+        int personal = mixed.Upsert("11111111-1111-1111-1111-111111111111", "نور", 10, 10, 1, 1, true);
+        int c1 = mixed.Upsert("aaaaaaaa-0000-0000-0000-000000000001", "نور", 20, 20, 2, 2, true, isCurated: true);
+        int c2 = mixed.Upsert("aaaaaaaa-0000-0000-0000-000000000002", "سارة", 30, 30, 3, 3, false, isCurated: true);
+        Check("curated: a personal and a curated entry with the same name are separate", mixed.Count == 3 && personal != c1);
+        Check("curated: never 'mine', even if the server said so", !mixed.IsMine(c1) && mixed.IsCurated(c1) && mixed.IsMine(personal) && !mixed.IsCurated(personal));
+        Check("curated: unlimited entries (keyed by their own id)", mixed.IsCurated(c2) && mixed.SlotOf("aaaaaaaa-0000-0000-0000-000000000002") == c2);
+        int g = mixed.Upsert("bbbbbbbb-0000-0000-0000-000000000001", "ليان", 40, 40, 4, 4, true, isCurated: true, isGuest: true);
+        Check("guest: a signed guest name is curated + guest, never mine", mixed.IsCurated(g) && mixed.IsGuest(g) && !mixed.IsMine(g));
+        Check("guest: a personal name is never a guest even if asked", !mixed.IsGuest(mixed.Upsert("cccccccc-0000-0000-0000-000000000001", "علي", 0, 0, 0, 5, false, isGuest: true)));
+        mixed.Remove("bbbbbbbb-0000-0000-0000-000000000001");
+        mixed.Remove("cccccccc-0000-0000-0000-000000000001");
+        mixed.Remove("aaaaaaaa-0000-0000-0000-000000000001");
+        Check("curated: removing one keeps the personal name", mixed.Count == 2 && mixed.IsAlive(personal) && !mixed.IsCurated(c1));
+
+        var sel = new LabelSelector { Budget = 150 };
+        var big = Synthetic(2000, out _);
+        float[] mvp = Ortho();
+        int n = sel.Select(big, mvp, 0, 0, -1, 1000, 1000);
+        Check("labels: never more than the budget", n <= 150 && n > 30, n.ToString());
+        bool front = true, inside = true;
+        for (int k = 0; k < n; k++)
+        {
+            int s = sel.Selected[k];
+            if (big.Z(s) * -1 < sel.FacingMin) front = false;
+            if (sel.ScreenX[k] < 0 || sel.ScreenX[k] > 1000 || sel.ScreenY[k] < 0 || sel.ScreenY[k] > 1000) inside = false;
+        }
+        Check("labels: only names facing the camera", front);
+        Check("labels: only names on screen", inside);
+        bool overlap = false;
+        for (int i = 0; i < n && !overlap; i++)
+            for (int j = i + 1; j < n; j++)
+                if (Math.Abs(sel.ScreenX[i] - sel.ScreenX[j]) < sel.HalfWidth[i] + sel.HalfWidth[j] - 2 * sel.PaddingPixels - 1
+                    && Math.Abs(sel.ScreenY[i] - sel.ScreenY[j]) < sel.LabelPixels - 1) { overlap = true; break; }
+        Check("labels: no two labels overlap", !overlap);
+        int mine = -1;
+        for (int i = 0; i < big.SlotEnd; i++) if (big.IsMine(i)) mine = i;
+        bool mineFacing = big.Z(mine) < -0.05f;
+        Check("labels: my name is labelled first when it faces the camera", !mineFacing || sel.Selected[0] == mine);
+        int pick = sel.Pick(sel.ScreenX[3], sel.ScreenY[3]);
+        Check("labels: tapping a label picks it", pick == sel.Selected[3]);
+        Check("labels: tapping empty space picks nothing", sel.Pick(-500, -500) == -1);
+        sel.Budget = 12;
+        Check("labels: zoomed out budget respected", sel.Select(big, mvp, 0, 0, -1, 1000, 1000) <= 12);
+
+        Console.WriteLine();
+        Console.WriteLine("SYNTHETIC BENCHMARK (desktop .NET 6, one core; label selection = the per-0.12 s CPU work of the label system)");
+        Console.WriteLine("users    | loaded | fill ms | requests | select ms (avg/max) | labels | candidates | alloc/select | managed MB");
+        foreach (int users in new[] { 100, 1000, 10000, 100000 })
+        {
+            const int baseBudget = 3000, pageSize = 500;
+            GC.Collect();
+            long memBefore = GC.GetTotalMemory(true);
+            var sw = Stopwatch.StartNew();
+            var data = Synthetic(users, out int loaded, baseBudget);
+            double fillMs = sw.Elapsed.TotalMilliseconds;
+            int requests = 2 + (int)Math.Ceiling(Math.Max(1, Math.Min(users, baseBudget)) / (double)pageSize);
+            var selector = new LabelSelector { Budget = 150 };
+            selector.Select(data, mvp, 0, 0, -1, 1080, 1920);
+            double total = 0, max = 0;
+            int labels = 0, cand = 0;
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++)
+            {
+                float ang = i * 0.07f;
+                long t0 = Stopwatch.GetTimestamp();
+                labels = selector.Select(data, mvp, (float)Math.Sin(ang), 0, -(float)Math.Cos(ang), 1080, 1920);
+                double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+                total += ms; max = Math.Max(max, ms);
+                cand = selector.CandidateCount;
+            }
+            long alloc = (GC.GetAllocatedBytesForCurrentThread() - allocBefore) / 100;
+            long mem = GC.GetTotalMemory(false) - memBefore;
+            Console.WriteLine($"{users,8} | {loaded,6} | {fillMs,7:0.0} | {requests,8} | {total / 100,8:0.000} / {max,6:0.000}   | {labels,6} | {cand,10} | {alloc,8} B   | {mem / 1048576.0,6:0.0}");
+            Check($"bench {users}: loaded names capped at {baseBudget}", loaded == Math.Min(users, baseBudget));
+            Check($"bench {users}: labels within budget", labels <= 150);
+            Check($"bench {users}: no allocation per selection pass", alloc == 0, alloc + " B");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine($"{passed + failed} checks, {failed} failed" + (failed == 0 ? " -- ALL PASSED" : ""));
+        return failed == 0 ? 0 : 1;
+    }
+
+    private static UniverseStore Synthetic(int users, out int loaded, int cap = int.MaxValue)
+    {
+        string[] names = { "ياسمين", "نور", "سارة", "محمد", "علي", "ليان", "عمر", "مريم", "جاد", "رامي", "لينا", "تالا" };
+        var store = new UniverseStore(1024, ArabicShaper.Shape);
+        var tiles = new int[UniversePlacement.TileCount];
+        var rng = new Random(users);
+        for (int i = 0; i < users; i++)
+        {
+            var bytes = new byte[16];
+            rng.NextBytes(bytes);
+            string id = new Guid(bytes).ToString();
+            UniversePlacement.FromUserId(id, out double lat, out double lon, out int tile);
+            tiles[tile]++;
+            if (store.Count < cap) store.Upsert(id, names[i % names.Length], lat, lon, tile, i + 1, i == 0);
+        }
+        store.SetTileTotals(tiles.Select((n, t) => new KeyValuePair<int, int>(t, n)), users);
+        loaded = store.Count;
+        return store;
+    }
+
+    private static float[] Ortho() => new float[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+
+    private static bool IsIsolatedForm(char c)
+    {
+        const string isolated = "ﺀﺁﺃﺅﺇﺉﺍﺏﺓﺕﺙﺝﺡﺥﺩﺫﺭﺯﺱﺵﺹﺽﻁﻅﻉﻍﻑﻕﻙﻝﻡﻥﻩﻭﻯﻱ";
+        return isolated.IndexOf(c) >= 0;
+    }
+
+    private static string Hex(string s) => string.Join(" ", s.Select(c => ((int)c).ToString("X4")));
+}

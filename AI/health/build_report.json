@@ -1,0 +1,26 @@
+{
+  "created": "2026-11-16 10:23:39",
+  "model_md5": "a8f53fe2e471f4e33377ae6dbfdb3396",
+  "shape_parity_hands": 6024,
+  "shape_parity_max_diff": 2.510794828713969e-07,
+  "pipeline_sequences": 59,
+  "pipeline_frames": 789,
+  "pipeline_tie_frames_not_compared": 2,
+  "pipeline_max_prob_diff": 1.7561308118807517e-07,
+  "final_results": {
+    "waiting": 119,
+    "sign:Cough": 131,
+    "unknown": 252,
+    "sign:Fever": 88,
+    "sign:Oxygen": 64,
+    "sign:Pain": 128,
+    "no_hand": 7
+  },
+  "face_sources": {
+    "live": 712,
+    "held": 30,
+    "pose": 25,
+    "none": 22
+  },
+  "turned_frames": 24
+}

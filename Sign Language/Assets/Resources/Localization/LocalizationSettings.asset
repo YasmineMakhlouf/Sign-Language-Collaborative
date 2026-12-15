@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c0271f8983f5d404eba4726f5907ff8b, type: 3}
+  m_Name: LocalizationSettings
+  m_EditorClassIdentifier: Assembly-CSharp::SawtakBeidak.Localization.LocalizationSettings
+  arabicRegular: {fileID: 11400000, guid: 8c4b5dbdedfd8c54797d3e01074efd7d, type: 2}
+  arabicBold: {fileID: 11400000, guid: 1658df13a3da814498c7b1002d061fc0, type: 2}

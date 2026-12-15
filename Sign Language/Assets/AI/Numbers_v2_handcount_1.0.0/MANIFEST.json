@@ -1,0 +1,77 @@
+{
+  "package": "numbers_v2_handcount_unknown_l2",
+  "version": "1.0.0",
+  "created": "2026-11-06 19:29:19",
+  "classes": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10"
+  ],
+  "outputs": [
+    "no_hand",
+    "unknown",
+    "number (0-10)",
+    "waiting (transient)",
+    "hands_changing (transient)"
+  ],
+  "components": {
+    "numbers_pipeline.bytes": "classifier weights + feature mean/std, detection/temporal settings, Unknown L2 thresholds, finger-check bounds, shape reference set, self-test frames (MD5-protected)",
+    "python/numbers_pipeline.py": "reference implementation (numpy); used by demo/numbers_v2_demo.py",
+    "csharp/NumbersRecognizer.cs": "Unity runtime port (C# 5, no packages)",
+    "csharp_tests/ParityRunner.cs": "desktop console test of the C# port against test_vectors.txt",
+    "test_vectors.txt": "frames + sequences with expected results"
+  },
+  "parameters": {
+    "detection": {
+      "mediapipe_model": "hand_landmarker.task",
+      "running_mode": "VIDEO",
+      "max_hands": 2,
+      "min_detection_confidence": 0.3,
+      "min_presence_confidence": 0.3,
+      "min_tracking_confidence": 0.3,
+      "padding": 0,
+      "min_palm_fraction_of_max_side": 0.029999999329447746,
+      "image": "MediaPipe input in selfie (mirrored) orientation as delivered by the development webcam; landmark x, y in its pixels; display shows the non-mirrored view"
+    },
+    "temporal": {
+      "window_s": 0.5,
+      "min_frames": 3,
+      "min_avg_confidence": 0.6000000238418579,
+      "no_hand_after_missing_frames": 2,
+      "hand_count_frames": 10,
+      "hand_count_agree": 0.699999988079071
+    },
+    "unknown_level2": {
+      "margin_min": 0.16333219408988953,
+      "shape_distance_max": 1.39205002784729,
+      "k": 5,
+      "failed_frame_share_for_unknown": 0.5,
+      "finger_check": "ring2",
+      "low_confidence": "Unknown"
+    }
+  },
+  "sources": {
+    "runs/final/numbers_v2_handcount/model.pt": "e3bcc62b17b05bc1de069e9dab80fb1e",
+    "runs/final/numbers_v2_handcount/CONFIG.json": "c7d5eae6feecc1e047d48e9f12d63c5c",
+    "runs/rejection/numbers_v2_handcount/demo_rejector/config.json": "77b0515ddaa9ca0fc13049f59b141ca8",
+    "runs/rejection/numbers_v2_handcount/demo_rejector/refs_upright.npz": "d4eb7b34c5923d6cc9acaa54c725e16b",
+    "runs/rejection/numbers_v2_handcount/demo_rejector/finger_bounds_ring2.json": "7466e6bc4b5b0a2c2459a24a55ade1d0"
+  },
+  "files": {
+    "csharp/NumbersRecognizer.cs": "e75f1d65a261ae82e5397656b0581cab",
+    "csharp_tests/ParityRunner.cs": "fd3b6b3077d26b8ddd463b0e7983de05",
+    "numbers_pipeline.bytes": "cf7711d75bb114e1c15de0ce94fb9c11",
+    "python/numbers_pipeline.py": "6729998c9c6cb0daedca580734479f40",
+    "README.md": "d4df62f5d9aeb74c90024e494245d7d3",
+    "test_vectors.txt": "8733422b74c71db99a3a9495fd603ef4"
+  },
+  "validated": "see README.md (Python + desktop .NET only; NOT on Unity/Android/iOS)"
+}

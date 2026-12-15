@@ -1,0 +1,88 @@
+{
+  "package": "alphabet_v2_combined_unknown_l2",
+  "version": "1.0.0",
+  "created": "2026-11-06 19:47:23",
+  "classes": [
+    "ain",
+    "al",
+    "aleff",
+    "bb",
+    "dal",
+    "dha",
+    "dhad",
+    "fa",
+    "gaaf",
+    "ghain",
+    "ha",
+    "haa",
+    "jeem",
+    "kaaf",
+    "khaa",
+    "la",
+    "laam",
+    "meem",
+    "nun",
+    "ra",
+    "saad",
+    "seen",
+    "sheen",
+    "ta",
+    "taa",
+    "thaa",
+    "thal",
+    "toot",
+    "waw",
+    "ya",
+    "zay"
+  ],
+  "outputs": [
+    "no_hand",
+    "unknown",
+    "letter (31 classes)",
+    "waiting (transient)"
+  ],
+  "parameters": {
+    "detection": {
+      "mediapipe_model": "hand_landmarker.task",
+      "running_mode": "VIDEO",
+      "max_hands": 2,
+      "min_confidence": 0.3,
+      "padding": 0,
+      "min_palm_fraction_of_max_side": 0.029999999329447746,
+      "hand_choice": "closest to the previous frame's hand, else the largest",
+      "image": "MediaPipe input in selfie (mirrored) orientation as delivered by the development webcam; display shows the non-mirrored view"
+    },
+    "features": "unrot_zres (87)",
+    "temporal": {
+      "window_s": 0.5,
+      "min_frames": 3,
+      "min_avg_confidence": 0.6000000238418579,
+      "no_hand_after_missing_frames": 2,
+      "sign_change_reset": {
+        "confidence": 0.6000000238418579,
+        "agreeing_frames": 2
+      }
+    },
+    "unknown": {
+      "method": "top probability per frame (msp)",
+      "threshold": 0.4002799987792969,
+      "rule": "2% quantile of correct predictions of held-out signers (numbers Level 2 policy)",
+      "failed_frame_share_for_unknown": 0.5,
+      "low_confidence": "Unknown"
+    }
+  },
+  "sources": {
+    "runs/final/alphabet_v2_combined/model.pt": "be6fbbfa1db65f9a122291b15912c9fb",
+    "runs/final/alphabet_v2_combined/FROZEN_CONFIG.json": "cd99cd63acf2dd976bffa27b2b626cde",
+    "runs/rejection/alphabet_v2_combined/known_scores.csv": "f3eb81b7fcc3c5e90fd75d07067961db"
+  },
+  "files": {
+    "alphabet_pipeline.bytes": "4a5b8f6e8c0c2e2b4e53259b13b90aaf",
+    "csharp/AlphabetRecognizer.cs": "984f6f87c0f37a33e0661cf1a8f55684",
+    "csharp_tests/ParityRunner.cs": "752fc6dd6186f7f32434bb1d00692b37",
+    "python/alphabet_pipeline.py": "8a8f8d4964ea458be547242dcce2b125",
+    "README.md": "ee842669632f56d7f0e64b606b6d8d0d",
+    "test_vectors.txt": "e856f0c082970f1350fb0bd8e6f461ed"
+  },
+  "validated": "see README.md (Python + desktop .NET only; NOT on Unity/Android/iOS)"
+}

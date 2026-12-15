@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 093fa98e6d155a44682c576a5664e9dd, type: 3}
+  m_Name: AvatarCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::SawtakBeidak.Profile.AvatarCatalog
+  defaultAvatar: {fileID: 21300000, guid: 56f6fcb2407e40a4aa690e628f78970a, type: 3}
+  avatars:
+  - id: avatar_purple_cat
+    displayName: Purple Cat
+    sprite: {fileID: 21300000, guid: 9ec5492d1ac94a441a5e2a2385e6a15b, type: 3}
+  - id: avatar_lavender_bunny
+    displayName: Lavender Bunny
+    sprite: {fileID: 21300000, guid: 38bd9249eef8a5f46aefd968bdfb9124, type: 3}
+  - id: avatar_baby_fox
+    displayName: Baby Fox
+    sprite: {fileID: 21300000, guid: 7eb99050c24b39449881d73dac0c8781, type: 3}
+  - id: avatar_panda
+    displayName: Panda
+    sprite: {fileID: 21300000, guid: 080559121e670ca49b03b6d7ac2f0661, type: 3}
+  - id: avatar_little_dragon
+    displayName: Little Dragon
+    sprite: {fileID: 21300000, guid: 902f82e6c8a0cdc40afaeafee3ee1c4c, type: 3}
+  - id: avatar_axolotl
+    displayName: Axolotl
+    sprite: {fileID: 21300000, guid: a51c9ab61921b0849a4d8f182c1066aa, type: 3}
+  - id: avatar_owl
+    displayName: Owl
+    sprite: {fileID: 21300000, guid: 1e7819f77cc7f0049850f42e34f5e85f, type: 3}
+  - id: avatar_fantasy_creature
+    displayName: Fantasy Creature
+    sprite: {fileID: 21300000, guid: f4c1f1cf9d76ffb449f70fde911539ed, type: 3}

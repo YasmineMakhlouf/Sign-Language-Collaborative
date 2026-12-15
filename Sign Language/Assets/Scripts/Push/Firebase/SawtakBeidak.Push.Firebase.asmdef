@@ -1,0 +1,24 @@
+{
+    "name": "SawtakBeidak.Push.Firebase",
+    "rootNamespace": "SawtakBeidak.Push.Fcm",
+    "references": [
+        "SawtakBeidak.Push.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "SAWT_FIREBASE_MESSAGING"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.google.firebase.messaging",
+            "expression": "[14.0.0,15.0.0)",
+            "define": "SAWT_FIREBASE_MESSAGING"
+        }
+    ],
+    "noEngineReferences": false
+}

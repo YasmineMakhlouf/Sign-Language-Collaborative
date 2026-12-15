@@ -1,0 +1,470 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Lsl.Alphabet;
+using Lsl.Numbers;
+using SawtakBeidak.Games;
+using SawtakBeidak.Learning;
+
+static class LettersStandaloneTest
+{
+    static int pass, fail;
+    static void Check(string name, bool ok, string detail = "")
+    {
+        if (ok) pass++; else fail++;
+        Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (detail.Length > 0 ? "  [" + detail + "]" : ""));
+    }
+
+    static readonly string[,] Spec =
+    {
+        {"aleff","ا"},{"bb","ب"},{"taa","ت"},{"thaa","ث"},{"jeem","ج"},{"haa","ح"},{"khaa","خ"},{"dal","د"},{"thal","ذ"},{"ra","ر"},
+        {"zay","ز"},{"seen","س"},{"sheen","ش"},{"saad","ص"},{"dhad","ض"},{"ta","ط"},{"dha","ظ"},{"ain","ع"},{"ghain","غ"},{"fa","ف"},
+        {"gaaf","ق"},{"kaaf","ك"},{"laam","ل"},{"meem","م"},{"nun","ن"},{"ha","ه"},{"waw","و"},{"ya","ي"},{"la","لا"},{"al","ال"},{"toot","ة"},
+    };
+    static readonly string[] SpecLevels = { "ا ب ت ث ج", "ح خ د ذ ر", "ز س ش ص ض", "ط ظ ع غ ف", "ق ك ل م ن", "ه و ي لا ال ة" };
+
+    static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+    static List<float[]> Hands(string[] t, int start)
+    {
+        int n = int.Parse(t[start]);
+        var hands = new List<float[]>();
+        for (int j = 0; j < n; j++) { var h = new float[63]; for (int q = 0; q < 63; q++) h[q] = F(t[start + 1 + 63 * j + q]); hands.Add(h); }
+        return hands;
+    }
+
+    static int Main(string[] args)
+    {
+        string project = args[0], deploy = args[1];
+        string assets = Path.Combine(project, "Assets");
+        var alphabetBytes = File.ReadAllBytes(Path.Combine(assets, "Resources/Recognition/alphabet_pipeline.bytes"));
+        var numbersBytes = File.ReadAllBytes(Path.Combine(assets, "Resources/Recognition/numbers_pipeline.bytes"));
+
+        Check("catalog has 31 letters", LetterCatalog.All.Count == 31, LetterCatalog.All.Count.ToString());
+        for (int i = 0; i < Spec.GetLength(0); i++)
+            Check($"mapping {Spec[i, 0]} -> {Spec[i, 1]}", LetterCatalog.Display(Spec[i, 0]) == Spec[i, 1], LetterCatalog.Display(Spec[i, 0]));
+        Check("ids unique", LetterCatalog.All.Select(l => l.Id).Distinct().Count() == 31);
+        Check("Arabic unique", LetterCatalog.All.Select(l => l.Arabic).Distinct().Count() == 31);
+        for (int lv = 1; lv <= 6; lv++)
+        {
+            string got = string.Join(" ", LetterCatalog.All.Where(l => l.Level == lv).Select(l => l.Arabic));
+            Check($"level {lv} letters", got == SpecLevels[lv - 1], got);
+        }
+        Check("haa != ha", LetterCatalog.Display("haa") == "ح" && LetterCatalog.Display("ha") == "ه");
+        Check("taa != ta", LetterCatalog.Display("taa") == "ت" && LetterCatalog.Display("ta") == "ط");
+        Check("numbers display unchanged", LetterCatalog.Display("7") == "7" && LetterCatalog.Display("10") == "10");
+        Check("unknown label unchanged", LetterCatalog.Display("HAA") == "HAA" && !LetterCatalog.IsLetter("HAA"));
+
+        var rec = AlphabetRecognizer.Load(alphabetBytes);
+        var classes = rec.Classes.ToList();
+        Check("alphabet package version", AlphabetRecognizer.PackageVersion == "1.0.0", AlphabetRecognizer.PackageVersion);
+        Check("model has 31 classes", classes.Count == 31, classes.Count.ToString());
+        Check("model classes == catalog ids", new HashSet<string>(classes).SetEquals(LetterCatalog.All.Select(l => l.Id)));
+        var manifest = File.ReadAllText(Path.Combine(assets, "AI/Alphabet_v2_combined_1.0.0/MANIFEST.json"));
+        var manifestClasses = Regex.Match(manifest, "\"classes\"\\s*:\\s*\\[(.*?)\\]", RegexOptions.Singleline).Groups[1].Value
+            .Split(',').Select(s => s.Trim().Trim('"')).Where(s => s.Length > 0).ToList();
+        Check("class index order == MANIFEST order", classes.SequenceEqual(manifestClasses),
+            string.Join(" ", classes.Select((c, i) => i + ":" + c + "=" + LetterCatalog.Display(c))));
+        Check("class order is NOT the teaching order (mapping is by name)", !classes.SequenceEqual(LetterCatalog.All.Select(l => l.Id)));
+        bool numbersRefusedByAlphabet = false;
+        try { AlphabetRecognizer.Load(numbersBytes); } catch (InvalidDataException) { numbersRefusedByAlphabet = true; }
+        Check("alphabet recognizer refuses the Numbers package", numbersRefusedByAlphabet);
+        bool alphabetRefusedByNumbers = false;
+        try { NumbersRecognizer.Load(alphabetBytes); } catch (InvalidDataException) { alphabetRefusedByNumbers = true; }
+        Check("numbers recognizer refuses the Alphabet package", alphabetRefusedByNumbers);
+        var numbers = NumbersRecognizer.Load(numbersBytes);
+        Check("numbers model classes are not letters", numbers.Classes.All(c => !LetterCatalog.IsLetter(c)));
+        var deployBytes = File.ReadAllBytes(Path.Combine(deploy, "alphabet_pipeline.bytes"));
+        Check("project package == deployment package (bytes)", deployBytes.SequenceEqual(alphabetBytes));
+
+        var lines = File.ReadAllLines(Path.Combine(deploy, "test_vectors.txt"));
+        int letterFrames = 0, letterAccepted = 0, letterCorrect = 0, letterWrongAccepted = 0;
+        int numberFrames = 0, numberAccepted = 0, araslFrames = 0, araslCorrect = 0;
+        var perLetter = new Dictionary<string, (int n, int ok)>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var t = lines[i].Split('\t');
+            if (t[0] != "F") continue;
+            string name = t[1];
+            var r = rec.CheckFrame(Hands(t, 4), F(t[2]), F(t[3]), null);
+            string predicted = r.Pred >= 0 ? classes[r.Pred] : null;
+            if (name.StartsWith("letter_"))
+            {
+                string truth = name.Substring(7);
+                letterFrames++;
+                if (r.Accepted) letterAccepted++;
+                bool ok = r.Accepted && predicted == truth;
+                if (ok) letterCorrect++;
+                if (r.Accepted && predicted != truth) letterWrongAccepted++;
+                perLetter.TryGetValue(truth, out var c);
+                perLetter[truth] = (c.n + 1, c.ok + (ok ? 1 : 0));
+            }
+            else if (name.StartsWith("number_")) { numberFrames++; if (r.Accepted) numberAccepted++; }
+            else if (name.StartsWith("arasl_")) { araslFrames++; if (r.Accepted && predicted == name.Substring(6)) araslCorrect++; }
+        }
+        Console.WriteLine($"INFO letter frames: {letterCorrect}/{letterFrames} correct and accepted, {letterAccepted - letterCorrect} wrong-but-accepted, " +
+                          $"{letterFrames - letterAccepted} rejected as Unknown");
+        Console.WriteLine($"INFO number-sign frames (not letters): {numberAccepted}/{numberFrames} accepted as some letter by a single frame");
+        Console.WriteLine($"INFO ArASL frames (al, toot, ya; not Lebanese signers): {araslCorrect}/{araslFrames} correct");
+        Console.WriteLine("INFO per letter: " + string.Join(" ", perLetter.OrderBy(p => p.Key).Select(p => $"{p.Key}({LetterCatalog.Display(p.Key)}) {p.Value.ok}/{p.Value.n}")));
+        Check("sample letters: accepted+correct >= 85%", letterCorrect >= 0.85 * letterFrames, $"{letterCorrect}/{letterFrames}");
+
+        int steps = 0, stepsOk = 0, letterOutcomes = 0;
+        AlphabetRecognizer seq = null;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var t = lines[i].Split('\t');
+            if (t[0] == "S") seq = AlphabetRecognizer.Load(alphabetBytes);
+            else if (t[0] == "T")
+            {
+                var r = seq.Process(Hands(t, 4), F(t[2]), F(t[3]), double.Parse(t[1], CultureInfo.InvariantCulture));
+                var e = lines[++i].Split('\t');
+                string kind = r.Outcome == AlphabetOutcome.NoHand ? "no_hand" : r.Outcome == AlphabetOutcome.Unknown ? "unknown"
+                    : r.Outcome == AlphabetOutcome.Letter ? "letter" : "waiting";
+                steps++;
+                if (kind == e[1] && (r.Letter ?? "-") == e[2]) stepsOk++;
+                if (r.Outcome == AlphabetOutcome.Letter)
+                {
+                    letterOutcomes++;
+                    if (!LetterCatalog.IsLetter(r.Letter)) Check("sequence letter is a catalog id", false, r.Letter);
+                }
+            }
+        }
+        Check("sequence steps identical to the reference", steps > 0 && stepsOk == steps, $"{stepsOk}/{steps}");
+        Check("every recognized letter maps to Arabic", letterOutcomes > 0, letterOutcomes + " letter outcomes");
+
+        string signs = Path.Combine(assets, "Art/Lesson/Signs");
+        foreach (var l in LetterCatalog.All)
+        {
+            string path = Path.Combine(signs, LetterCatalog.ClipName(l.Id) + ".anim");
+            bool exists = File.Exists(path) && File.Exists(path + ".meta");
+            string animName = exists ? Regex.Match(File.ReadAllText(path), @"m_Name: (\S+)").Groups[1].Value : "";
+            Check($"clip {LetterCatalog.ClipName(l.Id)} ({l.Arabic})", exists && animName == "Letter_" + l.Id, exists ? animName : "missing");
+        }
+
+        Func<string, string> shape = ArabicShaper.Shape;
+        Check("plain English unchanged", InlineArabic.Fix("Sign this number", shape) == "Sign this number");
+        Check("single letter unchanged", InlineArabic.Fix("Sign the letter ب", shape) == "Sign the letter ب");
+        Check("lam-alef becomes the ligature", InlineArabic.Fix("لا", shape) == "ﻻ", Hex(InlineArabic.Fix("لا", shape)));
+        Check("al: alef on the right of lam (LTR visual order)", InlineArabic.Fix("ال", shape) == "لا", Hex(InlineArabic.Fix("ال", shape)));
+        Check("taa marbuta isolated stays plain", InlineArabic.Fix("ة", shape) == "ة", Hex(InlineArabic.Fix("ة", shape)));
+        Check("tags untouched", InlineArabic.Fix("<size=160%>ب</size>", shape) == "<size=160%>ب</size>");
+        foreach (var l in LetterCatalog.All)
+        {
+            string shaped = ArabicShaper.Shape(l.Arabic);
+            Check($"RTL label for {l.Id} has no isolated presentation forms", !shaped.Any(c => c >= 'ﺀ' && c <= 'ﻴ'), Hex(shaped));
+        }
+
+        Check("quiz requirement: 20 q, 70 %, 3 hearts -> 18", SawtakBeidak.Learning.Quiz.QuizSession.EffectiveRequiredCorrect(20, 70f, 3) == 18);
+        Check("quiz requirement: 15 q, 70 %, 3 hearts -> 13", SawtakBeidak.Learning.Quiz.QuizSession.EffectiveRequiredCorrect(15, 70f, 3) == 13);
+        Check("quiz requirement: no hearts uses the score only", SawtakBeidak.Learning.Quiz.QuizSession.EffectiveRequiredCorrect(10, 70f, 0) == 7);
+        {
+            var learn = new LessonContent { Lesson = new LessonRecord { Id = "l", LessonType = "learn", MaxMistakes = 0, PassingScore = 0 } };
+            foreach (var id in new[] { "aleff", "bb", "taa", "thaa", "jeem" })
+                learn.Exercises.Add(new Exercise { Id = id, Type = "guided_sign", RecognitionModelKey = "alphabet_v2_combined", ExpectedLabel = id,
+                                                   Sign = new SignRecord { Id = id, Label = id } });
+            Check("learning level: learn type, not a quiz (learning screen)", learn.Lesson.IsLearn && !learn.Lesson.IsQuiz);
+            Check("learning level: every card is a camera card with a letter label", learn.Exercises.TrueForAll(e => e.IsCamera && LetterCatalog.IsLetter(e.ExpectedLabel)));
+            var s = new SawtakBeidak.Learning.Quiz.QuizSession(learn, 1);
+            for (int i = 0; i < 5; i++) { s.SkipCamera(); s.Next(); }
+            Check("learning level: skipped camera signs never end it (no hearts)", !s.OutOfHearts && s.AllAnswered && s.Passed, $"mistakes {s.Mistakes}");
+
+            var quizContent = new LessonContent { Lesson = new LessonRecord { Id = "q", LessonType = "quiz", MaxMistakes = 3, PassingScore = 70 } };
+            for (int i = 0; i < 10; i++)
+                quizContent.Exercises.Add(new Exercise { Id = "q" + i, Type = "sign_practice", RecognitionModelKey = "alphabet_v2_combined", ExpectedLabel = "bb" });
+            var q = new SawtakBeidak.Learning.Quiz.QuizSession(quizContent, 1);
+            for (int i = 0; i < 3; i++) { q.SkipCamera(); q.Next(); }
+            Check("quiz: 3 mistakes end the attempt (failed)", q.OutOfHearts && q.IsOver && !q.Passed);
+        }
+        {
+            var units = new[] { new UnitRecord { Id = "u1", SortOrder = 1, Title = "Numbers" } };
+            var lessons = new[]
+            {
+                new LessonRecord { Id = "l1", UnitId = "u1", SortOrder = 1, LessonType = "learn" },
+                new LessonRecord { Id = "l2", UnitId = "u1", SortOrder = 2, LessonType = "quiz" },
+            };
+            var progress = new Dictionary<string, LessonProgress>
+            {
+                ["l1"] = new LessonProgress { LessonId = "l1", Status = "completed", BestScore = 40f },
+                ["l2"] = new LessonProgress { LessonId = "l2", Status = "completed", BestScore = 75f },
+            };
+            var data = RoadmapRules.Build(units, lessons, progress);
+            Check("roadmap: completed learning level shows 3 stars (no grade)", data.Units[0].Lessons[0].Stars == 3);
+            Check("roadmap: quiz stars follow its score (75 % -> 2)", data.Units[0].Lessons[1].Stars == 2);
+        }
+
+        {
+            string asset = File.ReadAllText(Path.Combine(assets, "Resources/ArabicWords.asset"));
+            var words = Regex.Matches(asset, "- word: \"([^\"]*)\"").Cast<Match>()
+                .Select(m => Regex.Unescape(m.Groups[1].Value)).ToList();
+            Check("word library has words", words.Count >= 3, words.Count.ToString());
+            int questions = 0;
+            var unsupported = new SortedSet<string>();
+            foreach (var w in words)
+            {
+                foreach (char ch in w) if (ArabicLetters.IsLetter(ch) && MissingLetterQuestion.SignFor(ch) == null) unsupported.Add(((int)ch).ToString("X4"));
+                var positions = MissingLetterQuestion.SignablePositions(w);
+                Check($"'{Hex(w)}' has a letter that can be signed", positions.Count > 0);
+                foreach (int i in positions)
+                {
+                    var q = MissingLetterQuestion.Create(w, new Random(1), new[] { i });
+                    questions++;
+                    string masked = q.MaskedWord("#7B61FF");
+                    string plain = q.MaskedWord(null);
+                    bool oneSlot = plain.Count(c => c == '_') == 1;
+                    bool preserved = plain.Replace(" ", "").Replace("ـ", "").Replace("_", w[i].ToString()) == w;
+                    string shaped = ArabicShaper.Shape(masked);
+                    string ascii = new string(shaped.Where(c => c < 128).ToArray());
+                    bool cleanAscii = ascii.Replace("<color=#7B61FF>", "").Replace("</color>", "").Replace("_", "").Trim().Length == 0;
+                    bool label = LetterCatalog.IsLetter(q.AnswerSign) && LetterCatalog.Display(q.AnswerSign) == w[i].ToString();
+                    if (!(oneSlot && preserved && cleanAscii && label))
+                        Check($"question {Hex(w)} hide {i}", false, $"slot {oneSlot} preserved {preserved} ascii '{ascii}' label {q.AnswerSign}");
+                }
+                var any = MissingLetterQuestion.Create(w, new Random(2));
+                if (any != null) Check($"'{Hex(w)}' invalid color is dropped, not printed", !any.MaskedWord("7B61FF").Contains("<color"));
+            }
+            Check("every possible question: exactly one _, word preserved, no stray characters, correct model label", questions > 0, questions + " questions");
+            Console.WriteLine("INFO letters in the word library without a trained sign (never hidden): " + (unsupported.Count == 0 ? "none" : string.Join(" ", unsupported)));
+            Check("aleff is the plain alef ا", MissingLetterQuestion.SignFor('ا') == "aleff" && LetterCatalog.Display("aleff") == "ا");
+            foreach (char c in "أإآءئؤى")
+                Check($"U+{(int)c:X4} has no trained sign (never mapped to aleff)", MissingLetterQuestion.SignFor(c) == null);
+            Check("ق maps to gaaf", MissingLetterQuestion.SignFor('ق') == "gaaf");
+            Check("ة maps to toot", MissingLetterQuestion.SignFor('ة') == "toot");
+        }
+
+        {
+            string sqlPath = Path.Combine(project, "../Supabase/manual/apply_missing_letter_vocabulary_levels_v2.sql");
+            Check("vocabulary SQL exists", File.Exists(sqlPath), sqlPath);
+            string sql = "";
+            if (File.Exists(sqlPath))
+                using (var fs = new FileStream(sqlPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var rd = new StreamReader(fs, System.Text.Encoding.UTF8)) sql = rd.ReadToEnd();
+            var fontCmap = Cmap(Path.Combine(assets, "Fonts/Almarai-Bold.ttf"));
+            Check("Almarai Bold cmap read", fontCmap.Count > 200, fontCmap.Count.ToString());
+            int rendered = 0;
+            var vocab = Regex.Matches(sql, @"\('([a-z_]+)', '([^']+)', '([^']+)', '([^']+)', (\d+)\)").Cast<Match>()
+                .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value);
+            Check("48 vocabulary words", vocab.Count == 48, vocab.Count.ToString());
+            var items = Regex.Matches(sql, @"\((\d), (\d), '([a-z_]+)', (\d+), '(.)', '([a-z]+)'\)").Cast<Match>().ToList();
+            Check("48 level items", items.Count == 48, items.Count.ToString());
+            Check("6 levels of 8 items", Enumerable.Range(1, 6).All(lv => items.Count(m => m.Groups[1].Value == lv.ToString()) == 8));
+            Check("every word used once", items.Select(m => m.Groups[3].Value).Distinct().Count() == 48);
+            string folder = Path.Combine(assets, "Resources/Vocabulary");
+            int pngs = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.png").Length : 0;
+            Check("48 illustrations in Resources/Vocabulary", pngs == 48, pngs.ToString());
+            int valid = 0;
+            foreach (var key in vocab.Keys)
+            {
+                string png = Path.Combine(folder, key + ".png");
+                bool ok = File.Exists(png);
+                if (ok) { var b = File.ReadAllBytes(png); ok = b.Length > 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47; }
+                if (!ok) Check($"illustration {key}.png", false, "missing or not a PNG");
+            }
+            foreach (var m in items)
+            {
+                string key = m.Groups[3].Value, word = vocab.TryGetValue(key, out var w) ? w : null;
+                int idx = int.Parse(m.Groups[4].Value);
+                var q = word == null ? null : MissingLetterQuestion.FromItem(word, idx, m.Groups[5].Value, m.Groups[6].Value, out var problem);
+                if (q == null) { Check($"item {m.Groups[1].Value}.{m.Groups[2].Value} {key}", false, word == null ? "unknown word" : "invalid"); continue; }
+                string plain = q.MaskedWord(null);
+                bool oneSlot = plain.Count(c => c == '_') == 1;
+                bool preserved = plain.Replace(" ", "").Replace("ـ", "").Replace("_", word[idx].ToString()) == word;
+                bool notHamza = "أإآءئؤى".IndexOf(word[idx]) < 0;
+                if (oneSlot && preserved && notHamza && LetterCatalog.IsLetter(q.AnswerSign)) valid++;
+                else Check($"item {key}", false, $"slot {oneSlot} preserved {preserved} hamza-free {notHamza}");
+
+                string game = q.MaskedWord("#8A4DFF", MissingLetterQuestion.SlotRaiseEm);
+                bool noSpaces = plain.IndexOf(' ') < 0;
+                int tatweels = plain.Count(c => c == 'ـ');
+                bool tatweelRule = tatweels == (q.ConnectsFromPrefix ? 1 : 0) + (q.ConnectsToSuffix ? 1 : 0);
+                bool markup = game == q.Prefix + (q.ConnectsFromPrefix ? "ـ" : "") + "<color=#8A4DFF><voffset=0.17em>_</voffset></color>"
+                                     + (q.ConnectsToSuffix ? "ـ" : "") + q.Suffix;
+                string shapedFull = ArabicShaper.Shape(word);
+                string shapedMasked = ArabicShaper.Shape(plain);
+                var fullGlyphs = shapedFull.ToList();
+                var maskedGlyphs = shapedMasked.Where(c => c != '_' && c != 'ـ').ToList();
+                bool sameForms = maskedGlyphs.Count == fullGlyphs.Count - 1 || (word.Contains("لا") && maskedGlyphs.Count <= fullGlyphs.Count);
+                int k = 0;
+                foreach (var g in maskedGlyphs) { while (k < fullGlyphs.Count && fullGlyphs[k] != g) k++; if (k >= fullGlyphs.Count) { sameForms = false; break; } k++; }
+                bool glyphs = (shapedFull + shapedMasked).All(c => fontCmap.Contains(c));
+                bool slotPos = shapedMasked.IndexOf('_') == (q.Prefix.Length + (q.ConnectsFromPrefix ? 1 : 0)) - LamAlefMerges(q.Prefix);
+                if (noSpaces && tatweelRule && markup && sameForms && glyphs && slotPos) rendered++;
+                else Check($"display {key} {Hex(plain)}", false, $"spaces {!noSpaces} tatweel {tatweelRule} markup {markup} forms {sameForms} glyphs {glyphs} slot {slotPos}");
+            }
+            Check("every level item: valid position, one _, word preserved, a trained Letters class", valid == 48, valid + "/48");
+            Check("أرنب: hidden letter is ب, never أ", items.Any(m => m.Groups[3].Value == "rabbit" && m.Groups[5].Value == "ب"));
+            string dummy;
+            Check("FromItem rejects أ (أرنب, 0)", MissingLetterQuestion.FromItem("أرنب", 0, "أ", "aleff", out dummy) == null);
+            Check("FromItem rejects آ (مرآة, 2)", MissingLetterQuestion.FromItem("مرآة", 2, "آ", "aleff", out dummy) == null);
+            Check("FromItem rejects ئ (طائر, 2)", MissingLetterQuestion.FromItem("طائر", 2, "ئ", "ya", out dummy) == null);
+            Check("FromItem rejects a wrong label", MissingLetterQuestion.FromItem("باب", 1, "ا", "bb", out dummy) == null);
+            Check("FromItem rejects a wrong letter", MissingLetterQuestion.FromItem("باب", 1, "ب", "bb", out dummy) == null);
+            Check("FromItem rejects a position outside the word", MissingLetterQuestion.FromItem("باب", 5, "ب", "bb", out dummy) == null);
+            var cards = Regex.Matches(sql, @"\((\d), '([^']+)', '[^']+', '([a-z_]+)'\)").Cast<Match>().ToList();
+            Check("6 level cards (title + picture)", cards.Count == 6, cards.Count.ToString());
+            Check("card titles", string.Join("|", cards.Select(m => m.Groups[2].Value)) == "Home|Kitchen & Bathroom|School|Nature|Animals|Fruits & Vegetables",
+                  string.Join("|", cards.Select(m => m.Groups[2].Value)));
+            Check("card pictures", string.Join(",", cards.Select(m => m.Groups[3].Value)) == "house,fridge,school,tree,cat,apple");
+            Check("every card picture is a vocabulary PNG", cards.All(m => File.Exists(Path.Combine(folder, m.Groups[3].Value + ".png"))));
+            Check("all 48: no spaces, tatweel only at joins, slot on the joining line, same letter forms, glyphs in Almarai Bold", rendered == 48, rendered + "/48");
+            {
+                var door = MissingLetterQuestion.FromItem("باب", 1, "ا", "aleff", out _);
+                Check("باب hide ا -> بـ_ب (logical)", door.MaskedWord(null) == "بـ_ب", Hex(door.MaskedWord(null)));
+                var cat = MissingLetterQuestion.FromItem("قطة", 2, "ة", "toot", out _);
+                Check("قطة hide ة -> قطـ_", cat.MaskedWord(null) == "قطـ_", Hex(cat.MaskedWord(null)));
+                var stairs = MissingLetterQuestion.FromItem("درج", 0, "د", "dal", out _);
+                Check("درج hide د -> _رج (د never joins forward)", stairs.MaskedWord(null) == "_رج", Hex(stairs.MaskedWord(null)));
+                var house = MissingLetterQuestion.FromItem("بيت", 0, "ب", "bb", out _);
+                Check("بيت hide ب -> _ـيت", house.MaskedWord(null) == "_ـيت", Hex(house.MaskedWord(null)));
+                Check("slot raise uses invariant culture", house.MaskedWord(null, 0.17f).Contains("<voffset=0.17em>"));
+            }
+            Check("FromItem accepts باب / ا / aleff", MissingLetterQuestion.FromItem("باب", 1, "ا", "aleff", out dummy)?.AnswerSign == "aleff");
+        }
+
+        {
+            var numberDeck = SignDeck.Labels(SignDeckKind.Numbers);
+            var lettersDeck = SignDeck.Labels(SignDeckKind.Letters);
+            Check("numbers deck = 0..10", string.Join(",", numberDeck) == "0,1,2,3,4,5,6,7,8,9,10");
+            Check("letters deck = the 31 catalog letters", lettersDeck.Count == 31 && lettersDeck.SequenceEqual(LetterCatalog.All.Select(l => l.Id)));
+            Check("letters deck = Letters model classes", new HashSet<string>(lettersDeck).SetEquals(classes));
+            Check("deck model keys", SignDeck.ModelKey(SignDeckKind.Numbers) == "numbers_v2_handcount" && SignDeck.ModelKey(SignDeckKind.Letters) == "alphabet_v2_combined");
+            Check("display: numbers as digits, letters in Arabic, aleff = ا",
+                  SignDeck.Display("7") == "7" && SignDeck.Display("bb") == "ب" && SignDeck.Display("aleff") == "ا" && SignDeck.Display("toot") == "ة");
+            string signsDir = Path.Combine(assets, "Art/Lesson/Signs");
+            var missingClips = numberDeck.Select(n => "Number_" + n).Concat(lettersDeck.Select(l => "Letter_" + l))
+                                      .Where(c => !File.Exists(Path.Combine(signsDir, c + ".anim"))).ToList();
+            Check("Sima has a clip for every game sign (42)", missingClips.Count == 0, string.Join(" ", missingClips));
+            string library = File.ReadAllText(Path.Combine(assets, "Art/Lesson/SignAnimationLibrary.asset"));
+            int healthEntries = Regex.Matches(library, @"key: (Cough|Fever|Oxygen|Pain)\b").Count;
+            Check("42 verified Numbers / Letters clips in SignAnimationLibrary (+ Health entries)",
+                  Regex.Matches(library, @"verified: 1").Count == 42 + healthEntries, $"health entries {healthEntries}");
+            var clipHashes = Directory.GetFiles(signsDir, "*.anim").ToDictionary(f => Path.GetFileNameWithoutExtension(f),
+                f => string.Join("\n", File.ReadAllLines(f).Where(line => !line.Contains("m_Name"))).GetHashCode());
+            var duplicates = clipHashes.GroupBy(kv => kv.Value).Where(g => g.Count() > 1).Select(g => string.Join("=", g.Select(kv => kv.Key))).ToList();
+            Check("no two game signs share an identical clip", duplicates.Count == 0, string.Join(" ", duplicates));
+
+            var ans = new SignGameAnswers();
+            ans.Choice(0, "bb"); ans.Choice(1, "7");
+            Check("choice answers JSON", ans.ToJson() == "[{\"q\":0,\"choice\":\"bb\"},{\"q\":1,\"choice\":\"7\"}]", ans.ToJson());
+            var m = new SignGameAnswers();
+            m.Pairing("3", "5"); m.Move(0, 7);
+            Check("pairing / move JSON", m.ToJson() == "[{\"target\":\"3\",\"choice\":\"5\"},{\"a\":0,\"b\":7}]", m.ToJson());
+            var c = new SignGameAnswers();
+            c.Recognized(0, "alphabet_v2_combined", "1.0.0", "toot", 0.8765f); c.Skipped(1);
+            Check("camera answers JSON (invariant decimal point)",
+                  c.ToJson() == "[{\"q\":0,\"result\":\"recognized\",\"model_key\":\"alphabet_v2_combined\",\"model_version\":\"1.0.0\",\"label\":\"toot\",\"confidence\":0.8765},{\"q\":1,\"result\":\"skipped\"}]", c.ToJson());
+            var e = new SignGameAnswers();
+            e.Choice(0, "a\"b");
+            Check("answer text is JSON-escaped", e.ToJson() == "[{\"q\":0,\"choice\":\"a\\\"b\"}]", e.ToJson());
+            Check("empty answers = []", new SignGameAnswers().ToJson() == "[]");
+        }
+
+        {
+            var ids = SawtakBeidak.Learning.HealthCatalog.All.Select(x => x.Id).ToArray();
+            string hm = File.ReadAllText(Path.Combine(assets, "AI/Health_v1_handshape_1.0.0/MANIFEST.json"));
+            var hClasses = Regex.Match(hm, "\"classes\":\\s*\\[([^\\]]*)\\]").Groups[1].Value.Split(',').Select(x => x.Trim().Trim('"')).ToArray();
+            Check("Health catalog = the model classes (Cough, Fever, Oxygen, Pain)", ids.SequenceEqual(hClasses), string.Join(",", hClasses));
+            Check("Health package built from runs/final/health_v1_handshape/model.pt (a8f53fe2...)",
+                  hm.Contains("\"runs/final/health_v1_handshape/model.pt\": \"a8f53fe2e471f4e33377ae6dbfdb3396\""));
+            Check("Health: one learning lesson with all 4 signs", SawtakBeidak.Learning.HealthCatalog.All.All(x => x.Level == 1));
+            Check("roadmap rules: Health = 2 nodes (Health Signs + quiz); Numbers 3, Letters 7 unchanged",
+                  Regex.IsMatch(File.ReadAllText(Path.Combine(assets, "Scripts/Editor/RoadmapLayoutRules.cs")), @"LevelsPerUnit = \{ 3, 7, 2, 4 \}"));
+            string signsDir = Path.Combine(assets, "Art/Lesson/Signs");
+            var clips = ids.Select(SawtakBeidak.Learning.HealthCatalog.ClipName).ToArray();
+            Check("Health clip names", string.Join(",", clips) == "Health_cough,Health_fever,Health_oxygen,Health_pain");
+            var missingHealth = clips.Where(cn => !File.Exists(Path.Combine(signsDir, cn + ".anim"))).ToList();
+            Check("Sima has a clip for every Health sign", missingHealth.Count == 0, string.Join(" ", missingHealth));
+            var hh = clips.Where(cn => File.Exists(Path.Combine(signsDir, cn + ".anim")))
+                          .Select(cn => string.Join("\n", File.ReadAllLines(Path.Combine(signsDir, cn + ".anim")).Where(line => !line.Contains("m_Name")))).ToList();
+            Check("the 4 Health clips are all different", hh.Distinct().Count() == 4);
+            Check("Health clips are humanoid muscle clips like the others", clips.All(cn => File.ReadAllText(Path.Combine(signsDir, cn + ".anim")).Contains("attribute: RightHand.Index.1 Stretched")));
+            Check("HealthCatalog: only the 4 ids, case-sensitive", SawtakBeidak.Learning.HealthCatalog.IsHealthSign("Cough") && !SawtakBeidak.Learning.HealthCatalog.IsHealthSign("cough")
+                  && !SawtakBeidak.Learning.HealthCatalog.IsHealthSign("bb") && !SawtakBeidak.Learning.HealthCatalog.IsHealthSign("3") && !SawtakBeidak.Learning.HealthCatalog.IsHealthSign(null));
+            Check("no Health id is a letter id", ids.All(x => !LetterCatalog.IsLetter(x)));
+            Check("Health quiz requirement: 10 q, 70 %, 3 hearts -> 8", SawtakBeidak.Learning.Quiz.QuizSession.EffectiveRequiredCorrect(10, 70f, 3) == 8);
+
+            var bytes = File.ReadAllBytes(Path.Combine(assets, "Resources/Recognition/health_pipeline.bytes"));
+            var hRec = Lsl.Health.HealthRecognizer.Load(bytes);
+            Check("Health package loads (self-test) with 4 classes", hRec.Classes.SequenceEqual(ids));
+            var bad = (byte[])bytes.Clone(); bad[bad.Length / 2] ^= 0x5A;
+            bool refused = false; try { Lsl.Health.HealthRecognizer.Load(bad); } catch (InvalidDataException) { refused = true; }
+            Check("damaged Health package refused", refused);
+            bool wrongPkg = false; try { Lsl.Health.HealthRecognizer.Load(File.ReadAllBytes(Path.Combine(assets, "Resources/Recognition/alphabet_pipeline.bytes"))); } catch (InvalidDataException) { wrongPkg = true; }
+            Check("alphabet package refused by the Health recognizer", wrongPkg);
+
+            var hLines = File.ReadAllLines(Path.Combine(assets, "Tests/Recognition/TestData/health_test_vectors.txt"));
+            int hSteps = 0, bad2 = 0; double minSignConf = 1; var kinds = new Dictionary<string, int>();
+            for (int i = 0; i < hLines.Length; i++)
+            {
+                var t = hLines[i].Split('\t');
+                if (t[0] == "S") { hRec.Reset(); continue; }
+                if (t[0] != "T") continue;
+                var hf = hLines[i + 1].Split('\t');
+                var hands = new List<float[]>();
+                for (int k = 0; k < int.Parse(hf[1]); k++) hands.Add(Enumerable.Range(0, 63).Select(j => float.Parse(hf[2 + 63 * k + j], CultureInfo.InvariantCulture)).ToArray());
+                float[] Sp(string[] f, int pts, int st)
+                {
+                    if (int.Parse(f[1]) == 0) return null;
+                    var a = new float[pts * st];
+                    for (int k = 0; k < int.Parse(f[1]); k++)
+                    {
+                        int o = 2 + k * (st + 1), idx = int.Parse(f[o]);
+                        for (int j = 0; j < st; j++) a[idx * st + j] = float.Parse(f[o + 1 + j], CultureInfo.InvariantCulture);
+                    }
+                    return a;
+                }
+                var face = Sp(hLines[i + 2].Split('\t'), 478, 3);
+                var pose = Sp(hLines[i + 3].Split('\t'), 33, 4);
+                var ex = hLines[i + 4].Split('\t');
+                i += 5;
+                var r = hRec.Process(hands, face, pose, double.Parse(t[2], CultureInfo.InvariantCulture), double.Parse(t[3], CultureInfo.InvariantCulture), double.Parse(t[1], CultureInfo.InvariantCulture));
+                string kind = r.Outcome == Lsl.Health.HealthOutcome.NoHand ? "no_hand" : r.Outcome == Lsl.Health.HealthOutcome.Unknown ? "unknown"
+                            : r.Outcome == Lsl.Health.HealthOutcome.Sign ? "sign" : "waiting";
+                string key = kind + (r.Sign != null ? ":" + r.Sign : "");
+                kinds[key] = kinds.TryGetValue(key, out int kc) ? kc + 1 : 1;
+                if (r.Outcome == Lsl.Health.HealthOutcome.Sign) minSignConf = Math.Min(minSignConf, r.Confidence);
+                if (kind != ex[1] || (r.Sign ?? "-") != ex[2] || r.FaceSource != ex[4] || (r.Turned ? "1" : "0") != ex[5]) bad2++;
+                hSteps++;
+            }
+            Check("Health parity with the test vectors (789 steps)", hSteps == 789 && bad2 == 0, $"{hSteps} steps, {bad2} mismatches");
+            Check("Health vectors cover every sign, Unknown and no hand",
+                  new[] { "sign:Cough", "sign:Fever", "sign:Oxygen", "sign:Pain", "unknown", "no_hand" }.All(kinds.ContainsKey), string.Join(" ", kinds.Keys));
+            Check("a recognised Health sign always reports confidence >= 0.6 (server minimum)", minSignConf >= 0.6, $"min {minSignConf:0.000}");
+
+            string nm = File.ReadAllText(Path.Combine(assets, "AI/Numbers_v2_handcount_1.0.0/MANIFEST.json"));
+            string am = File.ReadAllText(Path.Combine(assets, "AI/Alphabet_v2_combined_1.0.0/MANIFEST.json"));
+            string Md5(string p) { using (var md = System.Security.Cryptography.MD5.Create()) return BitConverter.ToString(md.ComputeHash(File.ReadAllBytes(p))).Replace("-", "").ToLowerInvariant(); }
+            Check("Numbers package unchanged", nm.Contains(Md5(Path.Combine(assets, "Resources/Recognition/numbers_pipeline.bytes"))) && nm.Contains(Md5(Path.Combine(assets, "AI/Numbers_v2_handcount_1.0.0/NumbersRecognizer.cs"))));
+            Check("Alphabet package unchanged", am.Contains(Md5(Path.Combine(assets, "Resources/Recognition/alphabet_pipeline.bytes"))) && am.Contains(Md5(Path.Combine(assets, "AI/Alphabet_v2_combined_1.0.0/AlphabetRecognizer.cs"))));
+        }
+
+        Console.WriteLine($"\n{pass} passed, {fail} failed");
+        return fail == 0 ? 0 : 1;
+    }
+
+    static int LamAlefMerges(string s) { int n = 0; for (int i = 0; i + 1 < s.Length; i++) if (s[i] == 'ل' && "اأإآ".IndexOf(s[i + 1]) >= 0) n++; return n; }
+
+    static HashSet<char> Cmap(string path)
+    {
+        var set = new HashSet<char>();
+        if (!File.Exists(path)) return set;
+        var d = File.ReadAllBytes(path);
+        int U16(int o) => (d[o] << 8) | d[o + 1];
+        int U32(int o) => (d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3];
+        int cmap = -1;
+        for (int i = 0; i < U16(4); i++) if (System.Text.Encoding.ASCII.GetString(d, 12 + 16 * i, 4) == "cmap") cmap = U32(12 + 16 * i + 8);
+        for (int i = 0; i < U16(cmap + 2); i++)
+        {
+            int sub = cmap + U32(cmap + 4 + 8 * i + 4);
+            if (U16(sub) != 4) continue;
+            int seg = U16(sub + 6) / 2, ends = sub + 14, starts = ends + 2 * seg + 2;
+            for (int sIx = 0; sIx < seg; sIx++)
+                for (int cp = U16(starts + 2 * sIx); cp <= U16(ends + 2 * sIx) && cp < 0xFFFF; cp++) set.Add((char)cp);
+        }
+        return set;
+    }
+
+    static string Hex(string s) => string.Join(" ", (s ?? "").Select(c => ((int)c).ToString("X4")));
+}

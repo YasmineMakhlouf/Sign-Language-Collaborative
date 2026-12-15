@@ -1,0 +1,76 @@
+{
+  "package": "health_v1_handshape_position_preview",
+  "version": "1.0.0",
+  "created": "2026-11-16 10:26:20",
+  "model_key": "health_v1_handshape",
+  "classes": [
+    "Cough",
+    "Fever",
+    "Oxygen",
+    "Pain"
+  ],
+  "outputs": [
+    "no_hand",
+    "unknown",
+    "sign (Cough, Fever, Oxygen, Pain)",
+    "waiting (transient)"
+  ],
+  "parameters": {
+    "detection": {
+      "hand": "MediaPipe hand_landmarker.task, VIDEO, max 2 hands, confidence 0.3; the hand with the longest palm is used (no size filter), as the recorder preview",
+      "face": "MediaPipe face_landmarker.task, VIDEO, 1 face, confidence 0.3 (478 points)",
+      "pose": "MediaPipe pose_landmarker_lite.task, VIDEO, 1 pose, confidence 0.3 (33 points)",
+      "image": "upright frame in the orientation the development webcam delivers (selfie / mirrored), same as the numbers and alphabet packages"
+    },
+    "features": "unrot_zres (87)",
+    "model": "MLP 87-128-128-4, softmax",
+    "shape_threshold": {
+      "value": 0.7591450214385986,
+      "rule": "2% quantile of correct held-out-group predictions",
+      "source": "runs/health/shape_unknown_threshold.json"
+    },
+    "fever_orientation": "when the shape is below the threshold, the hand turned round (palm <-> back) is classified too and accepted ONLY as a confident Fever (never Pain / Oxygen)",
+    "position": {
+      "rule": "PREVIEW (uncalibrated, user-approved 2026-11-15): required face point(s) inside the convex hull of the 21 hand points",
+      "regions": {
+        "Cough": [
+          "mouth"
+        ],
+        "Fever": [
+          "forehead"
+        ],
+        "Oxygen": [
+          "mouth",
+          "nose"
+        ],
+        "Pain": []
+      },
+      "face_frame": "live face mesh; else last face held 1.0 s; else Pose estimate (k and offsets learned online, start values runs/health_position/pose_fallback_defaults.json); else none (signs needing a position are Unknown)"
+    },
+    "temporal": {
+      "window_s": 0.5,
+      "min_frames": 3,
+      "no_hand_after_missing_frames": 2,
+      "majority_share": 0.5,
+      "ties": "first-seen label (the original's set() order is arbitrary)"
+    }
+  },
+  "sources": {
+    "runs/final/health_v1_handshape/model.pt": "a8f53fe2e471f4e33377ae6dbfdb3396",
+    "runs/final/health_v1_handshape/CONFIG.json": "71c3eb979e2384848dfde0edf14c2198",
+    "runs/health/shape_unknown_threshold.json": "267f9e23ad7f1e3870d92095a4a9a362",
+    "runs/health_position/pose_fallback_defaults.json": "2f86fc1b8e5d145dde74d148bf06f065",
+    "scripts/health_position.py": "9c03fcd31a94c2d71a104b5b1a511bc5",
+    "demo/health_recorder.py": "96db3ee8f90ae9edda4544b4ac6ea734"
+  },
+  "files": {
+    "build_report.json": "56fab2ff2de186f300f0bca46d2930bc",
+    "csharp/HealthRecognizer.cs": "8504f0d57032540bd53aadfed4e6a0b5",
+    "csharp_tests/ParityRunner.cs": "b58d4deedda48f654990f78ed7c9fc3a",
+    "health_pipeline.bytes": "f6330d14b40c74c8286a7cf34f41c0c5",
+    "python/health_pipeline.py": "c3ee4a063b90889e9761b03f9f84e23c",
+    "README.md": "5bbfa7385b8b1407b17b3a468b7b44e5",
+    "test_vectors.txt": "630ce03fefe0dd181cff5e31e4c23997"
+  },
+  "validated": "see README.md (Python + desktop .NET only; NOT on Unity/Android/iOS; NOT on real full-frame recordings)"
+}

@@ -1,0 +1,14 @@
+<!--
+  Keeps code that is only reached by reflection or by Unity's startup hooks when IL2CPP strips unused code.
+  - SawtakBeidak.HandTracking.MediaPipe registers the MediaPipe hand tracker at startup and nothing references it.
+  - The recognizers verify their packages with MD5.Create(), which finds the implementation by name.
+-->
+<linker>
+  <assembly fullname="SawtakBeidak.HandTracking.MediaPipe" preserve="all" ignoreIfMissing="1" />
+  <assembly fullname="SawtakBeidak.HandTracking" preserve="all" />
+  <assembly fullname="Lsl.Recognizers" preserve="all" />
+  <assembly fullname="mscorlib">
+    <type fullname="System.Security.Cryptography.MD5CryptoServiceProvider" preserve="all" />
+    <type fullname="System.Security.Cryptography.CryptoConfig" preserve="all" />
+  </assembly>
+</linker>

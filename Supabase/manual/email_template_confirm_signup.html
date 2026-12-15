@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light only">
+<title>Verify Your Email | Idak Sawtak</title>
+</head>
+<body style="margin:0; padding:0; background-color:#F3EEFB; -webkit-text-size-adjust:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3EEFB;">
+<tr>
+<td align="center" style="padding:32px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#FFFFFF; border-radius:20px; overflow:hidden; box-shadow:0 6px 24px rgba(37,27,48,0.12);">
+{{ if .Data.language }}{{ if eq .Data.language "ar" }}
+<tr>
+<td align="center" style="background-color:#251B30; background-image:linear-gradient(135deg,#6A43B5 0%,#9B6BF2 100%); padding:36px 24px 30px 24px;">
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:30px; line-height:38px; font-weight:bold; color:#FFFFFF;" dir="rtl">إيدك صوتك</div>
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:20px; color:#E9DDFF; padding-top:6px; letter-spacing:1px;" dir="rtl">تعلّم · تدرّب · تواصل</div>
+</td>
+</tr>
+<tr>
+<td style="padding:34px 32px 8px 32px; font-family:Tahoma,'Segoe UI',Arial,sans-serif; color:#251B30;" dir="rtl" align="right">
+<div style="font-size:24px; line-height:32px; font-weight:bold; color:#251B30;">تأكيد بريدك الإلكتروني</div>
+<div style="font-size:16px; line-height:26px; color:#4B3A5E; padding-top:12px;">مرحباً بك في إيدك صوتك! لإكمال إنشاء الحساب <strong style="color:#251B30;" dir="ltr">{{ .Email }}</strong>، أدخل هذا الرمز في التطبيق:</div>
+<div style="font-size:15px; line-height:24px; color:#4B3A5E; padding-top:12px;"><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">١.</span> ارجع إلى تطبيق إيدك صوتك.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">٢.</span> أدخل الرمز المكوّن من 6 أرقام أو الصقه.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">٣.</span> اختر اسم المستخدم وابدأ التعلّم.</div></div>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:22px 32px 8px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3EEFB; border:2px solid #C9B2FF; border-radius:16px;">
+<tr>
+<td align="center" style="padding:18px 30px; font-family:'Courier New',Consolas,monospace; font-size:38px; line-height:44px; font-weight:bold; letter-spacing:10px; color:#6A43B5;" dir="ltr">{{ .Token }}</td>
+</tr>
+</table>
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:13px; line-height:20px; color:#8A7C9C; padding-top:10px;" dir="rtl">تنتهي صلاحية هذا الرمز خلال ساعة واحدة، ويمكن استخدامه مرة واحدة فقط.</div>
+</td>
+</tr>
+<tr>
+<td style="padding:18px 32px 0 32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFF4F6; border-right:4px solid #FF7A8A; border-radius:10px;">
+<tr>
+<td style="padding:14px 16px; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:21px; color:#5A3440;" dir="rtl" align="right"><strong>لم تنشئ حساباً؟</strong> يمكنك تجاهل هذه الرسالة بأمان، فلن يُنشأ أي حساب ما لم يُدخل هذا الرمز في التطبيق.</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:30px 24px 30px 24px; background-color:#FAF7FE; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:12px; line-height:19px; color:#8A7C9C;" dir="rtl">إيدك صوتك<br>هذه رسالة آلية، يرجى عدم الرد عليها.</td>
+</tr>
+{{ else }}
+<tr>
+<td align="center" style="background-color:#251B30; background-image:linear-gradient(135deg,#6A43B5 0%,#9B6BF2 100%); padding:36px 24px 30px 24px;">
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:30px; line-height:38px; font-weight:bold; color:#FFFFFF;" dir="ltr">Idak Sawtak</div>
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:20px; color:#E9DDFF; padding-top:6px; letter-spacing:1px;" dir="ltr">LEARN &nbsp;•&nbsp; PRACTICE &nbsp;•&nbsp; CONNECT</div>
+</td>
+</tr>
+<tr>
+<td style="padding:34px 32px 8px 32px; font-family:'Segoe UI',Tahoma,Arial,sans-serif; color:#251B30;" dir="ltr" align="left">
+<div style="font-size:24px; line-height:32px; font-weight:bold; color:#251B30;">Verify your email</div>
+<div style="font-size:16px; line-height:26px; color:#4B3A5E; padding-top:12px;">Welcome to Idak Sawtak! To finish creating the account <strong style="color:#251B30;">{{ .Email }}</strong>, enter this code in the app:</div>
+<div style="font-size:15px; line-height:24px; color:#4B3A5E; padding-top:12px;"><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">1.</span> Return to the Idak Sawtak app.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">2.</span> Enter or paste the 6-digit code above.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">3.</span> Choose your username and start learning.</div></div>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:22px 32px 8px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3EEFB; border:2px solid #C9B2FF; border-radius:16px;">
+<tr>
+<td align="center" style="padding:18px 30px; font-family:'Courier New',Consolas,monospace; font-size:38px; line-height:44px; font-weight:bold; letter-spacing:10px; color:#6A43B5;" dir="ltr">{{ .Token }}</td>
+</tr>
+</table>
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:13px; line-height:20px; color:#8A7C9C; padding-top:10px;" dir="ltr">This code expires in 1 hour and can be used only once.</div>
+</td>
+</tr>
+<tr>
+<td style="padding:18px 32px 0 32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFF4F6; border-left:4px solid #FF7A8A; border-radius:10px;">
+<tr>
+<td style="padding:14px 16px; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:21px; color:#5A3440;" dir="ltr" align="left"><strong>Didn't sign up?</strong> You can safely ignore this email. No account is created unless this code is entered in the app.</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:30px 24px 30px 24px; background-color:#FAF7FE; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:12px; line-height:19px; color:#8A7C9C;" dir="ltr">Idak Sawtak · Your hands are your voice.<br>This is an automated message. Please don't reply to this email.</td>
+</tr>
+{{ end }}{{ else }}
+<tr>
+<td align="center" style="background-color:#251B30; background-image:linear-gradient(135deg,#6A43B5 0%,#9B6BF2 100%); padding:36px 24px 30px 24px;">
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:30px; line-height:38px; font-weight:bold; color:#FFFFFF;" dir="ltr">Idak Sawtak · <span dir="rtl">إيدك صوتك</span></div>
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:20px; color:#E9DDFF; padding-top:6px; letter-spacing:1px;" dir="ltr">LEARN &nbsp;•&nbsp; PRACTICE &nbsp;•&nbsp; CONNECT</div>
+</td>
+</tr>
+<tr>
+<td style="padding:34px 32px 8px 32px; font-family:'Segoe UI',Tahoma,Arial,sans-serif; color:#251B30;" dir="ltr" align="left">
+<div style="font-size:24px; line-height:32px; font-weight:bold; color:#251B30;">Verify your email</div>
+<div style="font-size:16px; line-height:26px; color:#4B3A5E; padding-top:12px;">Welcome to Idak Sawtak! To finish creating the account <strong style="color:#251B30;">{{ .Email }}</strong>, enter this code in the app:</div>
+<div style="font-size:15px; line-height:24px; color:#4B3A5E; padding-top:12px;"><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">1.</span> Return to the Idak Sawtak app.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">2.</span> Enter or paste the 6-digit code above.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">3.</span> Choose your username and start learning.</div></div>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:22px 32px 8px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3EEFB; border:2px solid #C9B2FF; border-radius:16px;">
+<tr>
+<td align="center" style="padding:18px 30px; font-family:'Courier New',Consolas,monospace; font-size:38px; line-height:44px; font-weight:bold; letter-spacing:10px; color:#6A43B5;" dir="ltr">{{ .Token }}</td>
+</tr>
+</table>
+<div style="font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:13px; line-height:20px; color:#8A7C9C; padding-top:10px;" dir="ltr">This code expires in 1 hour and can be used only once. / <span dir="rtl">تنتهي صلاحية هذا الرمز خلال ساعة واحدة، ويمكن استخدامه مرة واحدة فقط.</span></div>
+</td>
+</tr>
+<tr>
+<td style="padding:18px 32px 0 32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFF4F6; border-left:4px solid #FF7A8A; border-radius:10px;">
+<tr>
+<td style="padding:14px 16px; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:21px; color:#5A3440;" dir="ltr" align="left"><strong>Didn't sign up?</strong> You can safely ignore this email. No account is created unless this code is entered in the app.</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr><td style="padding:28px 32px 0 32px;"><div style="border-top:1px solid #E6DDF5; font-size:0; line-height:0;">&nbsp;</div></td></tr>
+<tr>
+<td style="padding:22px 32px 8px 32px; font-family:Tahoma,'Segoe UI',Arial,sans-serif; color:#251B30;" dir="rtl" align="right">
+<div style="font-size:24px; line-height:32px; font-weight:bold; color:#251B30;">تأكيد بريدك الإلكتروني</div>
+<div style="font-size:16px; line-height:26px; color:#4B3A5E; padding-top:12px;">مرحباً بك في إيدك صوتك! لإكمال إنشاء الحساب <strong style="color:#251B30;" dir="ltr">{{ .Email }}</strong>، أدخل هذا الرمز في التطبيق:</div>
+<div style="font-size:15px; line-height:24px; color:#4B3A5E; padding-top:12px;"><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">١.</span> ارجع إلى تطبيق إيدك صوتك.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">٢.</span> أدخل الرمز المكوّن من 6 أرقام أو الصقه.</div><div style="padding:3px 0;"><span style="color:#9B6BF2; font-weight:bold;">٣.</span> اختر اسم المستخدم وابدأ التعلّم.</div></div>
+</td>
+</tr>
+<tr>
+<td style="padding:18px 32px 0 32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFF4F6; border-right:4px solid #FF7A8A; border-radius:10px;">
+<tr>
+<td style="padding:14px 16px; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:14px; line-height:21px; color:#5A3440;" dir="rtl" align="right"><strong>لم تنشئ حساباً؟</strong> يمكنك تجاهل هذه الرسالة بأمان، فلن يُنشأ أي حساب ما لم يُدخل هذا الرمز في التطبيق.</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding:30px 24px 30px 24px; background-color:#FAF7FE; font-family:'Segoe UI',Tahoma,Arial,sans-serif; font-size:12px; line-height:19px; color:#8A7C9C;" dir="ltr">Idak Sawtak · <span dir="rtl">إيدك صوتك</span><br>This is an automated message. Please don't reply to this email.</td>
+</tr>
+{{ end }}
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

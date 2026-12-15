@@ -1,0 +1,747 @@
+-- PASTE INTO THE SUPABASE SQL EDITOR AND RUN. Applies migrations/20261121230000_follows_and_admin_users.sql INSIDE A TRANSACTION,
+-- runs tests/follows_admin_test.sql and then raises "TEST REPORT", which rolls EVERYTHING back. Nothing is kept.
+create extension if not exists pg_trgm with schema extensions;
+create table if not exists public.user_follows (
+  follower_id uuid not null references public.profiles(id) on delete cascade,
+  followee_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, followee_id),
+  constraint user_follows_not_self check (follower_id <> followee_id)
+);
+create index if not exists user_follows_followee_idx on public.user_follows (followee_id, created_at desc);
+create index if not exists user_follows_follower_idx on public.user_follows (follower_id, created_at desc);
+create index if not exists profiles_username_trgm on public.profiles using gin (lower(username) extensions.gin_trgm_ops);
+create index if not exists profiles_display_name_trgm on public.profiles using gin (lower(display_name) extensions.gin_trgm_ops);
+alter table public.user_follows enable row level security;
+revoke all on public.user_follows from anon, authenticated;
+grant select on public.user_follows to authenticated;
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'user_follows' and policyname = 'user_follows_read_own') then
+    create policy user_follows_read_own on public.user_follows for select to authenticated
+      using (follower_id = (select auth.uid()) or followee_id = (select auth.uid()));
+  end if;
+end $$;
+insert into public.user_follows (follower_id, followee_id, created_at)
+select f.user_low, f.user_high, f.created_at from public.friendships f
+union all
+select f.user_high, f.user_low, f.created_at from public.friendships f
+on conflict do nothing;
+insert into public.user_follows (follower_id, followee_id, created_at)
+select r.sender_id, r.receiver_id, r.created_at from public.friend_requests r
+ where r.status = 'pending' and r.sender_id <> r.receiver_id
+   and not exists (select 1 from public.user_blocks b where (b.blocker_id = r.sender_id and b.blocked_id = r.receiver_id)
+                                                      or (b.blocker_id = r.receiver_id and b.blocked_id = r.sender_id))
+on conflict do nothing;
+create or replace function public.community_follows(p_a uuid, p_b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.user_follows f where f.follower_id = p_a and f.followee_id = p_b) $$;
+create or replace function public.community_are_friends(p_a uuid, p_b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select p_a <> p_b
+     and exists (select 1 from public.user_follows f where f.follower_id = p_a and f.followee_id = p_b)
+     and exists (select 1 from public.user_follows f where f.follower_id = p_b and f.followee_id = p_a);
+$$;
+create or replace function public.community_friend_ids(p_user uuid) returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select f.followee_id from public.user_follows f
+    join public.user_follows r on r.follower_id = f.followee_id and r.followee_id = f.follower_id
+   where f.follower_id = p_user;
+$$;
+create or replace function public.social_counts(p_user uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'followers', (select count(*) from public.user_follows f join public.profiles p on p.id = f.follower_id
+                   where f.followee_id = p_user and p.username_chosen and public.account_status(p.id) = 'active'),
+    'following', (select count(*) from public.user_follows f join public.profiles p on p.id = f.followee_id
+                   where f.follower_id = p_user and p.username_chosen and public.account_status(p.id) = 'active'),
+    'friends', (select count(*) from public.user_follows f
+                  join public.user_follows r on r.follower_id = f.followee_id and r.followee_id = f.follower_id
+                  join public.profiles p on p.id = f.followee_id
+                 where f.follower_id = p_user and p.username_chosen and public.account_status(p.id) = 'active')) $$;
+create or replace function public.relationship_state(p_viewer uuid, p_target uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('ok', true, 'user_id', p_target,
+    'i_follow', public.community_follows(p_viewer, p_target),
+    'follows_me', public.community_follows(p_target, p_viewer),
+    'is_friend', public.community_are_friends(p_viewer, p_target),
+    'status', case when public.community_are_friends(p_viewer, p_target) then 'friends'
+                   when public.community_follows(p_viewer, p_target) then 'following' else 'none' end,
+    'counts', public.social_counts(p_target), 'my_counts', public.social_counts(p_viewer)) $$;
+create or replace function public.notification_category(p_type text) returns text
+language sql immutable set search_path = '' as $$
+  select case
+    when p_type in ('achievement_unlocked', 'bonus_xp', 'badge_earned') then 'achievements'
+    when p_type in ('friend_request', 'friend_accepted', 'new_follower', 'new_friend') then 'friends'
+    when p_type in ('new_message', 'message_reply') then 'messages'
+    when p_type = 'message_reaction' then 'reactions'
+    when p_type = 'weekly_results' then 'leaderboard'
+    when p_type in ('learning_reminder', 'streak_reminder', 'daily_challenge') then 'reminders'
+    else 'system' end;
+$$;
+create or replace function public.user_follows_notify() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.user_follows r where r.follower_id = new.followee_id and r.followee_id = new.follower_id) then
+    perform public.notify(new.followee_id, 'new_friend', public.notification_name(new.follower_id),
+      'followed you back. You are now friends', jsonb_build_object('screen', 'profile', 'user_id', new.follower_id),
+      'friend:' || new.follower_id::text || ':' || new.followee_id::text, new.follower_id);
+  else
+    perform public.notify(new.followee_id, 'new_follower', public.notification_name(new.follower_id),
+      'started following you', jsonb_build_object('screen', 'profile', 'user_id', new.follower_id),
+      'follow:' || new.follower_id::text || ':' || new.followee_id::text, new.follower_id);
+  end if;
+  return null;
+end $$;
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'user_follows_notify' and tgrelid = 'public.user_follows'::regclass) then
+    create trigger user_follows_notify after insert on public.user_follows for each row execute function public.user_follows_notify();
+  end if;
+end $$;
+create or replace function public.follow_user(p_user uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user();
+begin
+  if p_user is null or p_user = v_me then return public.community_err('invalid_user'); end if;
+  if not exists (select 1 from public.profiles where id = p_user and username is not null and username_chosen)
+     or public.account_status(p_user) <> 'active' or public.community_blocked(v_me, p_user) then
+    return public.community_err('unavailable');
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('follow:' || least(v_me, p_user)::text || greatest(v_me, p_user)::text, 0));
+  if not public.community_follows(v_me, p_user)
+     and (select count(*) from public.user_follows where follower_id = v_me and created_at > now() - interval '1 hour') >= 100 then
+    return public.community_err('rate_limited');
+  end if;
+  insert into public.user_follows (follower_id, followee_id) values (v_me, p_user) on conflict do nothing;
+  return public.relationship_state(v_me, p_user);
+end $$;
+create or replace function public.unfollow_user(p_user uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user();
+begin
+  if p_user is null or p_user = v_me then return public.community_err('invalid_user'); end if;
+  perform pg_advisory_xact_lock(hashtextextended('follow:' || least(v_me, p_user)::text || greatest(v_me, p_user)::text, 0));
+  delete from public.user_follows where follower_id = v_me and followee_id = p_user;
+  return public.relationship_state(v_me, p_user);
+end $$;
+create or replace function public.social_list(p_viewer uuid, p_user uuid, p_kind text, p_search text, p_limit int, p_offset int, p_admin boolean)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  q text := nullif(lower(btrim(coalesce(p_search, ''))), '');
+  v_like text;
+  v_limit int := least(greatest(coalesce(p_limit, 30), 1), 50);
+  v_offset int := least(greatest(coalesce(p_offset, 0), 0), 100000);
+  v_total int; v_items jsonb;
+begin
+  if p_kind not in ('followers', 'following', 'friends') then return public.community_err('invalid_kind'); end if;
+  if left(q, 1) = '@' then q := nullif(substr(q, 2), ''); end if;
+  v_like := case when q is null then null else '%' || replace(replace(replace(q, '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
+  with rel as (
+    select f.follower_id as uid, f.created_at as since from public.user_follows f where p_kind = 'followers' and f.followee_id = p_user
+    union all
+    select f.followee_id, f.created_at from public.user_follows f where p_kind = 'following' and f.follower_id = p_user
+    union all
+    select f.followee_id, greatest(f.created_at, r.created_at) from public.user_follows f
+      join public.user_follows r on r.follower_id = f.followee_id and r.followee_id = f.follower_id
+     where p_kind = 'friends' and f.follower_id = p_user),
+  vis as (
+    select rel.uid, rel.since, p.username, p.display_name, p.avatar_path, public.account_status(p.id) as status
+      from rel join public.profiles p on p.id = rel.uid
+     where (p_admin or (p.username_chosen and public.account_status(p.id) = 'active'
+                        and (rel.uid = p_viewer or not public.community_blocked(p_viewer, rel.uid))))
+       and (v_like is null or lower(p.username) like v_like or lower(p.display_name) like v_like))
+  select (select count(*) from vis),
+         coalesce((select jsonb_agg(jsonb_build_object(
+            'user_id', v.uid, 'username', v.username, 'display_name', v.display_name, 'avatar_path', v.avatar_path,
+            'since', v.since, 'is_self', v.uid = p_viewer,
+            'i_follow', public.community_follows(p_viewer, v.uid), 'follows_me', public.community_follows(v.uid, p_viewer),
+            'is_friend', public.community_are_friends(p_viewer, v.uid),
+            'status', case when p_admin then v.status end) order by v.since desc, v.uid)
+           from (select * from vis order by since desc, uid limit v_limit offset v_offset) v), '[]'::jsonb)
+    into v_total, v_items;
+  return jsonb_build_object('ok', true, 'kind', p_kind, 'user_id', p_user, 'total', v_total, 'items', v_items,
+                            'has_more', v_total > v_offset + v_limit, 'next_offset', v_offset + v_limit,
+                            'counts', public.social_counts(p_user));
+end $$;
+create or replace function public.get_follow_list(p_user uuid, p_kind text, p_search text, p_limit integer, p_offset integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user(); v_target public.profiles;
+begin
+  select * into v_target from public.profiles where id = coalesce(p_user, v_me);
+  if not found then return public.community_err('unavailable'); end if;
+  if v_target.id <> v_me then
+    if not v_target.username_chosen or public.account_status(v_target.id) <> 'active' or public.community_blocked(v_me, v_target.id) then
+      return public.community_err('unavailable');
+    end if;
+    if not v_target.is_public and not public.community_are_friends(v_me, v_target.id) then
+      return jsonb_build_object('ok', false, 'error', 'private', 'counts', public.social_counts(v_target.id));
+    end if;
+  end if;
+  return public.social_list(v_me, v_target.id, p_kind, p_search, p_limit, p_offset, false);
+end $$;
+create or replace function public.community_card(p_viewer uuid, p_target uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'user_id', p.id,
+    'username', p.username,
+    'display_name', p.display_name,
+    'avatar_path', p.avatar_path,
+    'bio', case when p.id = p_viewer or p.is_public or rel.friend then p.bio end,
+    'learning_interests', case when p.id = p_viewer or p.is_public or rel.friend then to_jsonb(p.learning_interests) else '[]'::jsonb end,
+    'is_public', p.is_public,
+    'relation', case when p.id = p_viewer then 'self'
+                     when exists (select 1 from public.user_blocks b where b.blocker_id = p_viewer and b.blocked_id = p.id) then 'blocked'
+                     when rel.friend then 'friend'
+                     when rel.i_follow then 'outgoing'
+                     when rel.follows_me then 'incoming'
+                     else 'none' end,
+    'request_id', (select r.id from public.friend_requests r where r.status = 'pending'
+                     and ((r.sender_id = p_viewer and r.receiver_id = p.id) or (r.sender_id = p.id and r.receiver_id = p_viewer)) limit 1),
+    'friends_since', case when rel.friend then (select max(f.created_at) from public.user_follows f
+                       where (f.follower_id = p_viewer and f.followee_id = p.id) or (f.follower_id = p.id and f.followee_id = p_viewer)) end,
+    'mutual_friends', (select count(*) from (select public.community_friend_ids(p_viewer) intersect select public.community_friend_ids(p.id)) m),
+    'can_message', rel.friend and p.allow_messages_from = 'friends'
+                   and coalesce((select v.allow_messages_from = 'friends' from public.profiles v where v.id = p_viewer), false)
+                   and not public.community_blocked(p_viewer, p.id),
+    'i_follow', rel.i_follow, 'follows_me', rel.follows_me, 'is_friend', rel.friend,
+    'followers', (public.social_counts(p.id) ->> 'followers')::int,
+    'following', (public.social_counts(p.id) ->> 'following')::int,
+    'friends', (public.social_counts(p.id) ->> 'friends')::int)
+  from public.profiles p
+  cross join lateral (select public.community_follows(p_viewer, p.id) as i_follow, public.community_follows(p.id, p_viewer) as follows_me,
+                             public.community_are_friends(p_viewer, p.id) as friend) rel
+  where p.id = p_target;
+$$;
+create or replace function public.send_friend_request(p_user uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v jsonb := public.follow_user(p_user);
+begin
+  if not coalesce((v ->> 'ok')::boolean, false) then return v; end if;
+  return jsonb_build_object('ok', true, 'status', case when (v ->> 'is_friend')::boolean then 'friends' else 'pending' end);
+end $$;
+create or replace function public.respond_friend_request(p_request_id uuid, p_accept boolean) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user(); v_req public.friend_requests;
+begin
+  select * into v_req from public.friend_requests where id = p_request_id and receiver_id = v_me for update;
+  if not found or v_req.status <> 'pending' then return public.community_err('not_found'); end if;
+  if not coalesce(p_accept, false) then
+    update public.friend_requests set status = 'declined', responded_at = now() where id = v_req.id;
+    return jsonb_build_object('ok', true, 'status', 'declined');
+  end if;
+  if public.community_blocked(v_me, v_req.sender_id) then
+    update public.friend_requests set status = 'declined', responded_at = now() where id = v_req.id;
+    return public.community_err('unavailable');
+  end if;
+  update public.friend_requests set status = 'accepted', responded_at = now() where id = v_req.id;
+  insert into public.user_follows (follower_id, followee_id) values (v_req.sender_id, v_me), (v_me, v_req.sender_id) on conflict do nothing;
+  return jsonb_build_object('ok', true, 'status', 'friends', 'user_id', v_req.sender_id);
+end $$;
+create or replace function public.cancel_friend_request(p_request_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user(); v_to uuid;
+begin
+  update public.friend_requests set status = 'cancelled', responded_at = now()
+   where id = p_request_id and sender_id = v_me and status = 'pending' returning receiver_id into v_to;
+  if not found then return public.community_err('not_found'); end if;
+  delete from public.user_follows where follower_id = v_me and followee_id = v_to;
+  return jsonb_build_object('ok', true, 'status', 'cancelled');
+end $$;
+create or replace function public.remove_friend(p_user uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user();
+begin
+  if not public.community_are_friends(v_me, p_user) then return public.community_err('not_friends'); end if;
+  delete from public.user_follows where follower_id = v_me and followee_id = p_user;
+  return jsonb_build_object('ok', true, 'status', 'none');
+end $$;
+create or replace function public.block_user(p_user uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user();
+begin
+  if p_user is null or p_user = v_me or not exists (select 1 from public.profiles where id = p_user) then
+    return public.community_err('invalid_user');
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('follow:' || least(v_me, p_user)::text || greatest(v_me, p_user)::text, 0));
+  insert into public.user_blocks (blocker_id, blocked_id) values (v_me, p_user) on conflict do nothing;
+  delete from public.user_follows where (follower_id = v_me and followee_id = p_user) or (follower_id = p_user and followee_id = v_me);
+  update public.friend_requests
+     set status = case when sender_id = v_me then 'cancelled' else 'declined' end, responded_at = now()
+   where status = 'pending' and ((sender_id = v_me and receiver_id = p_user) or (sender_id = p_user and receiver_id = v_me));
+  return jsonb_build_object('ok', true, 'status', 'blocked');
+end $$;
+create or replace function public.get_friends_overview() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_me uuid := public.community_require_user();
+begin
+  return jsonb_build_object(
+    'ok', true,
+    'friends', coalesce((select jsonb_agg(public.community_card(v_me, x.id) order by lower(p.username))
+                           from public.community_friend_ids(v_me) x(id) join public.profiles p on p.id = x.id
+                          where p.username_chosen and public.account_status(p.id) = 'active'), '[]'::jsonb),
+    'incoming', coalesce((select jsonb_agg(public.community_card(v_me, f.follower_id) || jsonb_build_object('requested_at', f.created_at)
+                                           order by f.created_at desc)
+                            from public.user_follows f join public.profiles p on p.id = f.follower_id
+                           where f.followee_id = v_me and not public.community_follows(v_me, f.follower_id)
+                             and p.username_chosen and public.account_status(p.id) = 'active'
+                             and not public.community_blocked(v_me, f.follower_id)), '[]'::jsonb),
+    'outgoing', coalesce((select jsonb_agg(public.community_card(v_me, f.followee_id) || jsonb_build_object('requested_at', f.created_at)
+                                           order by f.created_at desc)
+                            from public.user_follows f join public.profiles p on p.id = f.followee_id
+                           where f.follower_id = v_me and not public.community_follows(f.followee_id, v_me)
+                             and p.username_chosen and public.account_status(p.id) = 'active'), '[]'::jsonb),
+    'blocked', coalesce((select jsonb_agg(public.community_card(v_me, b.blocked_id) order by b.created_at desc)
+                           from public.user_blocks b where b.blocker_id = v_me), '[]'::jsonb),
+    'counts', public.social_counts(v_me));
+end $$;
+create or replace function public.suggest_users(p_limit integer, p_offset integer) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_me uuid := public.community_require_user();
+  v_limit int := least(greatest(coalesce(p_limit, 10), 1), 20);
+  v_offset int := least(greatest(coalesce(p_offset, 0), 0), 1000);
+  v_ids uuid[];
+  v_items jsonb;
+begin
+  with mine as (select x.id from public.community_friend_ids(v_me) x(id)),
+  mutual as (select g.id as other, count(*) as n from mine m cross join lateral public.community_friend_ids(m.id) g(id) group by 1),
+  cand as (
+    select p.id, coalesce(mu.n, 0) as mutual, md5(p.id::text || v_me::text || current_date::text) as rotation
+      from public.profiles p
+      left join mutual mu on mu.other = p.id
+     where p.id <> v_me and p.username is not null and p.username_chosen and p.is_public and p.show_in_suggestions
+       and public.account_status(p.id) = 'active'
+       and not public.community_follows(v_me, p.id)
+       and not public.community_blocked(v_me, p.id)
+       and not exists (select 1 from public.suggestion_dismissals d where d.user_id = v_me and d.dismissed_id = p.id)
+     order by mutual desc, rotation
+     limit v_limit + 1 offset v_offset)
+  select array_agg(c.id order by c.mutual desc, c.rotation) into v_ids from cand c;
+  select coalesce(jsonb_agg(public.community_card(v_me, x.id) order by x.ord), '[]'::jsonb) into v_items
+    from unnest(coalesce(v_ids[1:v_limit], '{}'::uuid[])) with ordinality as x(id, ord);
+  return jsonb_build_object('ok', true, 'items', v_items,
+                            'has_more', coalesce(array_length(v_ids, 1), 0) > v_limit, 'next_offset', v_offset + v_limit);
+end $$;
+create or replace function public.get_leaderboard(period text, friends_only boolean, max_results integer)
+returns table (user_id uuid, username text, display_name text, avatar_path text, earned_xp bigint, rank_position bigint)
+language sql stable security definer set search_path = '' as $$
+ with eligible as (
+  select p.id, p.username, p.display_name, p.avatar_path
+  from public.profiles p
+  where auth.uid() is not null and p.is_public and p.username is not null
+    and (not friends_only or p.id = auth.uid() or public.community_are_friends(p.id, auth.uid()))
+ ), totals as (
+  select e.id, e.username, e.display_name, e.avatar_path,
+  coalesce(sum(x.amount) filter (where x.amount > 0 and
+   (case when period = 'weekly' then x.created_at >= date_trunc('week', now() at time zone 'UTC') at time zone 'UTC'
+         when period = 'all_time' then true else false end)), 0)::bigint as xp
+  from eligible e left join public.xp_transactions x on x.user_id = e.id group by e.id, e.username, e.display_name, e.avatar_path
+ )
+ select t.id, t.username, t.display_name, t.avatar_path, t.xp, rank() over (order by t.xp desc)::bigint
+ from totals t where period in ('weekly', 'all_time')
+ order by t.xp desc, t.username limit least(greatest(coalesce(max_results, 50), 1), 100);
+$$;
+create or replace function public.admin_overview(p_days integer) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_days integer := public.admin_clamp(p_days, 30, 1, 365);
+  v_since timestamptz := now() - make_interval(days => public.admin_clamp(p_days, 30, 1, 365));
+begin
+  perform public.require_staff('admin');
+  return jsonb_build_object(
+    'ok', true, 'days', v_days,
+    'total_users', (select count(*) from public.profiles),
+    'new_users', (select count(*) from auth.users where created_at >= v_since),
+    'active_users', (select count(*) from (
+        select id as uid from auth.users where last_sign_in_at >= v_since
+        union select user_id from public.lesson_sessions where started_at >= v_since
+        union select sender_id from public.messages where created_at >= v_since) a),
+    'suspended_users', (select count(*) from public.account_moderation where status = 'suspended' and suspended_until > now()),
+    'banned_users', (select count(*) from public.account_moderation where status = 'banned'),
+    'staff', (select count(*) from public.profiles where role in ('owner', 'admin')),
+    'friendships', (select count(*) from public.user_follows f
+                      join public.user_follows r on r.follower_id = f.followee_id and r.followee_id = f.follower_id
+                     where f.follower_id < f.followee_id),
+    'follows', (select count(*) from public.user_follows),
+    'conversations', (select count(*) from public.conversations),
+    'active_conversations', (select count(distinct conversation_id) from public.messages where created_at >= v_since),
+    'messages_total', (select count(*) from public.messages),
+    'messages_period', (select count(*) from public.messages where created_at >= v_since),
+    'reports_pending', (select count(*) from public.user_reports where status in ('open', 'under_review')),
+    'reports_resolved', (select count(*) from public.user_reports where status in ('resolved', 'reviewed', 'actioned', 'dismissed')),
+    'reports_period', (select count(*) from public.user_reports where created_at >= v_since),
+    'appeals_pending', (select count(*) from public.appeals where status = 'pending'),
+    'lessons_completed', (select count(*) from public.lesson_sessions where status = 'completed'),
+    'lessons_completed_period', (select count(*) from public.lesson_sessions where status = 'completed' and completed_at >= v_since),
+    'lesson_sessions_period', (select count(*) from public.lesson_sessions where started_at >= v_since),
+    'xp_period', (select coalesce(sum(amount), 0) from public.xp_transactions where amount > 0 and created_at >= v_since));
+end $$;
+create or replace function public.admin_list_users_v2(p_filters jsonb, p_sort text, p_limit integer, p_offset integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_me uuid := public.require_staff('admin');
+  v_owner boolean := public.staff_role(auth.uid()) = 'owner';
+  f jsonb := coalesce(p_filters, '{}'::jsonb);
+  q text; v_like text; v_id uuid;
+  v_status text; v_role text; v_activity text; v_joined text; v_from timestamptz; v_to timestamptz; v_tz text;
+  v_xp_min bigint; v_xp_max bigint; v_followers int; v_following int; v_friends int;
+  v_sort text := coalesce(nullif(p_sort, ''), 'joined_desc');
+  v_limit int := public.admin_clamp(p_limit, 25, 1, 100);
+  v_offset int := public.admin_clamp(p_offset, 0, 0, 1000000);
+  v_total int; v_items jsonb;
+begin
+  if jsonb_typeof(f) <> 'object' then return public.community_err('invalid_filters'); end if;
+  q := nullif(lower(btrim(coalesce(f ->> 'search', ''))), '');
+  if left(q, 1) = '@' then q := nullif(substr(q, 2), ''); end if;
+  if q ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then v_id := q::uuid; end if;
+  v_like := case when q is null then null else '%' || replace(replace(replace(q, '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
+  v_status := nullif(coalesce(f ->> 'status', 'all'), 'all');
+  v_role := nullif(coalesce(f ->> 'role', 'all'), 'all');
+  v_activity := nullif(coalesce(f ->> 'activity', 'all'), 'all');
+  v_joined := nullif(coalesce(f ->> 'joined', 'all'), 'all');
+  if v_status is not null and v_status not in ('active', 'suspended', 'banned') then return public.community_err('invalid_status'); end if;
+  if v_role is not null and v_role not in ('learner', 'admin', 'owner') then return public.community_err('invalid_role'); end if;
+  if v_activity is not null and v_activity not in ('recent', 'inactive', 'never') then return public.community_err('invalid_activity'); end if;
+  if v_sort not in ('joined_desc', 'joined_asc', 'username_asc', 'username_desc', 'xp_desc', 'xp_asc', 'followers_desc', 'followers_asc',
+                    'following_desc', 'following_asc', 'friends_desc', 'friends_asc', 'activity_desc', 'activity_asc') then
+    return public.community_err('invalid_sort');
+  end if;
+  v_tz := public.learning_timezone(v_me);
+  if v_joined = 'today' then v_from := public.learning_day_start(v_me);
+  elsif v_joined = 'last_7' then v_from := now() - interval '7 days';
+  elsif v_joined = 'last_30' then v_from := now() - interval '30 days';
+  elsif v_joined = 'custom' then
+    if coalesce(f ->> 'joined_from', '') ~ '^\d{4}-\d{2}-\d{2}$' then v_from := ((f ->> 'joined_from')::date)::timestamp at time zone v_tz; end if;
+    if coalesce(f ->> 'joined_to', '') ~ '^\d{4}-\d{2}-\d{2}$' then v_to := (((f ->> 'joined_to')::date) + 1)::timestamp at time zone v_tz; end if;
+  elsif v_joined is not null then return public.community_err('invalid_joined');
+  end if;
+  v_xp_min := case when coalesce(f ->> 'xp_min', '') ~ '^-?\d{1,12}$' then (f ->> 'xp_min')::bigint end;
+  v_xp_max := case when coalesce(f ->> 'xp_max', '') ~ '^-?\d{1,12}$' then (f ->> 'xp_max')::bigint end;
+  v_followers := case when coalesce(f ->> 'followers_min', '') ~ '^\d{1,9}$' then (f ->> 'followers_min')::int end;
+  v_following := case when coalesce(f ->> 'following_min', '') ~ '^\d{1,9}$' then (f ->> 'following_min')::int end;
+  v_friends := case when coalesce(f ->> 'friends_min', '') ~ '^\d{1,9}$' then (f ->> 'friends_min')::int end;
+  with base as (
+    select p.id, p.username, p.display_name, p.avatar_path, p.role, u.email, u.created_at, u.last_sign_in_at,
+           public.account_status(p.id) as status, s.last_active_date
+      from public.profiles p join auth.users u on u.id = p.id left join public.streaks s on s.user_id = p.id
+     where (q is null or p.id = v_id
+            or (v_id is null and (lower(p.username) like v_like or lower(p.display_name) like v_like
+                                  or (v_owner and lower(u.email) like v_like))))
+       and (v_role is null or p.role = v_role)
+       and (v_from is null or u.created_at >= v_from)
+       and (v_to is null or u.created_at < v_to)),
+  agg as (
+    select b.*,
+      coalesce((select sum(x.amount) from public.xp_transactions x where x.user_id = b.id), 0)::bigint as xp,
+      public.social_counts(b.id) as social,
+      greatest(b.last_sign_in_at,
+               (select max(ls.started_at) from public.lesson_sessions ls where ls.user_id = b.id),
+               (select max(gs.submitted_at) from public.game_sessions gs where gs.user_id = b.id),
+               (select max(m.created_at) from public.messages m where m.sender_id = b.id)) as last_activity,
+      (b.last_active_date is not null
+       or exists (select 1 from public.lesson_sessions ls where ls.user_id = b.id)
+       or exists (select 1 from public.game_sessions gs where gs.user_id = b.id and gs.status = 'submitted')) as learned
+      from base b
+     where v_status is null or b.status = v_status),
+  filtered as (
+    select a.*, (a.social ->> 'followers')::int as followers, (a.social ->> 'following')::int as following,
+           (a.social ->> 'friends')::int as friends
+      from agg a
+     where (v_xp_min is null or a.xp >= v_xp_min) and (v_xp_max is null or a.xp <= v_xp_max)
+       and (v_activity is null
+            or (v_activity = 'recent' and a.last_active_date >= public.learning_day(a.id) - 6)
+            or (v_activity = 'inactive' and a.learned and (a.last_active_date is null or a.last_active_date < public.learning_day(a.id) - 6))
+            or (v_activity = 'never' and not a.learned))),
+  final as (
+    select * from filtered
+     where (v_followers is null or followers >= v_followers) and (v_following is null or following >= v_following)
+       and (v_friends is null or friends >= v_friends)),
+  ranked as (
+    select fi.*, row_number() over (order by
+       case when v_sort = 'joined_desc' then created_at end desc nulls last,
+       case when v_sort = 'joined_asc' then created_at end asc nulls last,
+       case when v_sort = 'username_asc' then lower(username) end asc nulls last,
+       case when v_sort = 'username_desc' then lower(username) end desc nulls last,
+       case when v_sort = 'xp_desc' then xp end desc nulls last,
+       case when v_sort = 'xp_asc' then xp end asc nulls last,
+       case when v_sort = 'followers_desc' then followers end desc nulls last,
+       case when v_sort = 'followers_asc' then followers end asc nulls last,
+       case when v_sort = 'following_desc' then following end desc nulls last,
+       case when v_sort = 'following_asc' then following end asc nulls last,
+       case when v_sort = 'friends_desc' then friends end desc nulls last,
+       case when v_sort = 'friends_asc' then friends end asc nulls last,
+       case when v_sort = 'activity_desc' then last_activity end desc nulls last,
+       case when v_sort = 'activity_asc' then last_activity end asc nulls last,
+       id) as ord from final fi),
+  page as (select * from ranked where ord > v_offset and ord <= v_offset + v_limit)
+  select (select count(*) from final),
+         coalesce((select jsonb_agg(jsonb_build_object(
+            'user_id', pg.id, 'username', pg.username, 'display_name', pg.display_name, 'avatar_path', pg.avatar_path,
+            'role', pg.role, 'status', pg.status, 'email', case when v_owner then pg.email end,
+            'created_at', pg.created_at, 'last_sign_in_at', pg.last_sign_in_at, 'last_activity', pg.last_activity,
+            'last_learning_day', pg.last_active_date, 'xp', pg.xp,
+            'followers', pg.followers, 'following', pg.following, 'friends', pg.friends,
+            'violations', public.admin_violation_count(pg.id),
+            'reports_against', (select count(*) from public.user_reports r where r.reported_id = pg.id)) order by pg.ord)
+           from page pg), '[]'::jsonb)
+    into v_total, v_items;
+  return jsonb_build_object('ok', true, 'total', v_total, 'items', v_items, 'limit', v_limit, 'offset', v_offset,
+                            'has_more', v_total > v_offset + v_limit, 'sort', v_sort);
+end $$;
+create or replace function public.admin_get_follow_list(p_user uuid, p_kind text, p_search text, p_limit integer, p_offset integer)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_me uuid := public.require_staff('admin');
+begin
+  if not exists (select 1 from public.profiles where id = p_user) then return public.community_err('not_found'); end if;
+  return public.social_list(v_me, p_user, p_kind, p_search, p_limit, p_offset, true);
+end $$;
+create or replace function public.admin_get_user(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_me uuid := public.require_staff('admin');
+  v_owner boolean := public.staff_role(auth.uid()) = 'owner';
+  v_profile public.profiles;
+  v_auth record;
+  v_mod public.account_moderation;
+begin
+  select * into v_profile from public.profiles where id = p_user;
+  if not found then return public.community_err('not_found'); end if;
+  select u.email, u.created_at, u.last_sign_in_at, u.email_confirmed_at into v_auth from auth.users u where u.id = p_user;
+  select * into v_mod from public.account_moderation where user_id = p_user;
+  return jsonb_build_object(
+    'ok', true,
+    'user', jsonb_build_object(
+      'user_id', v_profile.id, 'username', v_profile.username, 'display_name', v_profile.display_name,
+      'avatar_path', v_profile.avatar_path, 'bio', v_profile.bio, 'role', v_profile.role, 'is_public', v_profile.is_public,
+      'age_group', case when v_owner then v_profile.age_group end,
+      'email', case when v_owner then v_auth.email end,
+      'created_at', v_auth.created_at, 'last_sign_in_at', v_auth.last_sign_in_at, 'email_confirmed', v_auth.email_confirmed_at is not null,
+      'status', public.account_status(p_user),
+      'suspended_until', case when public.account_status(p_user) = 'suspended' then v_mod.suspended_until end,
+      'status_reason', case when public.account_status(p_user) <> 'active' then v_mod.reason end,
+      'last_activity', greatest(v_auth.last_sign_in_at,
+                                (select max(s.started_at) from public.lesson_sessions s where s.user_id = p_user),
+                                (select max(g.submitted_at) from public.game_sessions g where g.user_id = p_user),
+                                (select max(m.created_at) from public.messages m where m.sender_id = p_user))),
+    'learning', jsonb_build_object(
+      'lessons_completed', (select count(*) from public.user_progress where user_id = p_user and status = 'completed'),
+      'lessons_published', (select count(*) from public.lessons l join public.units u on u.id = l.unit_id where l.is_published and u.is_published),
+      'sessions', (select count(*) from public.lesson_sessions where user_id = p_user),
+      'sessions_completed', (select count(*) from public.lesson_sessions where user_id = p_user and status = 'completed'),
+      'xp_total', (select coalesce(sum(amount), 0) from public.xp_transactions where user_id = p_user),
+      'current_streak', (select current_streak from public.streaks where user_id = p_user),
+      'longest_streak', (select longest_streak from public.streaks where user_id = p_user),
+      'last_learning_day', (select last_active_date from public.streaks where user_id = p_user),
+      'last_lesson_at', (select max(started_at) from public.lesson_sessions where user_id = p_user),
+      'games_played', (select count(*) from public.game_sessions where user_id = p_user and status = 'submitted'),
+      'games_completed', (select count(*) from public.game_sessions where user_id = p_user and status = 'submitted' and completed),
+      'missing_letter_levels', (select count(*) from public.game_level_progress where user_id = p_user and status = 'completed')),
+    'community', jsonb_build_object(
+      'friends', (public.social_counts(p_user) ->> 'friends')::int,
+      'followers', (public.social_counts(p_user) ->> 'followers')::int,
+      'following', (public.social_counts(p_user) ->> 'following')::int,
+      'conversations', (select count(*) from public.conversations where user_low = p_user or user_high = p_user),
+      'messages_sent', (select count(*) from public.messages where sender_id = p_user),
+      'reports_submitted', (select count(*) from public.user_reports where reporter_id = p_user),
+      'reports_against', (select count(*) from public.user_reports where reported_id = p_user),
+      'blocked_by', (select count(*) from public.user_blocks where blocked_id = p_user)),
+    'history', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', a.id, 'action', a.action, 'reason', a.reason, 'created_at', a.created_at, 'expires_at', a.expires_at,
+        'actor', (select username from public.profiles where id = a.actor_id), 'report_id', a.report_id,
+        'acknowledged_at', a.acknowledged_at) order by a.created_at desc)
+        from (select * from public.moderation_actions where target_user_id = p_user order by created_at desc limit 50) a), '[]'::jsonb),
+    'appeals', coalesce((select jsonb_agg(jsonb_build_object('id', ap.id, 'status', ap.status, 'message', ap.message,
+        'created_at', ap.created_at, 'decision_note', ap.decision_note) order by ap.created_at desc)
+        from public.appeals ap where ap.user_id = p_user), '[]'::jsonb));
+end $$;
+revoke all on function public.community_follows(uuid, uuid), public.social_counts(uuid), public.relationship_state(uuid, uuid),
+                        public.user_follows_notify(), public.social_list(uuid, uuid, text, text, int, int, boolean)
+  from public, anon, authenticated;
+revoke all on function public.follow_user(uuid), public.unfollow_user(uuid), public.get_follow_list(uuid, text, text, integer, integer),
+                        public.admin_list_users_v2(jsonb, text, integer, integer), public.admin_get_follow_list(uuid, text, text, integer, integer)
+  from public, anon;
+grant execute on function public.follow_user(uuid), public.unfollow_user(uuid), public.get_follow_list(uuid, text, text, integer, integer),
+                          public.admin_list_users_v2(jsonb, text, integer, integer), public.admin_get_follow_list(uuid, text, text, integer, integer)
+  to authenticated;
+
+insert into public.push_texts (key, locale, text) values
+  ('new_follower.title', 'en', 'New Follower'),
+  ('new_follower.body', 'en', '{name} started following you.'),
+  ('new_follower.title', 'ar', 'متابِع جديد'),
+  ('new_follower.body', 'ar', 'بدأ {name} بمتابعتك.'),
+  ('new_friend.title', 'en', 'New Friend'),
+  ('new_friend.body', 'en', '{name} followed you back. You are now friends!'),
+  ('new_friend.title', 'ar', 'صديق جديد'),
+  ('new_friend.body', 'ar', 'تابعك {name} بالمثل. أنتما صديقان الآن!')
+on conflict (key, locale) do nothing;
+
+create or replace function public.push_channel(p_type text) returns text
+language sql immutable set search_path = '' as $$
+  select case
+    when p_type in ('new_message', 'message_reply', 'message_reaction') then 'messages'
+    when p_type in ('friend_request', 'friend_accepted', 'new_follower', 'new_friend') then 'social'
+    when p_type in ('achievement_unlocked', 'bonus_xp', 'badge_earned') then 'achievements'
+    when p_type in ('learning_reminder', 'streak_reminder', 'daily_challenge', 'weekly_results') then 'reminders'
+    else 'general' end;
+$$;
+create temp table if not exists t_report (n serial, ok boolean, line text);
+create temp table if not exists t_before as
+  select (select count(*) from public.friendships) friendships, (select count(*) from public.friend_requests) requests,
+         (select count(*) from public.messages) messages, (select count(*) from public.notifications where created_at < now()) notifications,
+         (select count(*) from public.user_blocks) blocks, (select count(*) from public.xp_transactions) xp;
+create or replace function pg_temp.new_user(p_name text) returns uuid language plpgsql as $$
+declare v uuid := gen_random_uuid();
+begin
+  perform set_config('request.jwt.claims', '', true);
+  insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values (v, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_name || substr(md5(random()::text), 1, 6) || '@test.invalid', '', now(), '{}',
+          jsonb_build_object('display_name', p_name), now(), now());
+  update public.profiles set username = p_name || substr(md5(v::text), 1, 5), username_chosen = true, is_public = true, display_name = p_name where id = v;
+  return v;
+end $$;
+create or replace function pg_temp.q(p_user uuid, p_sql text) returns text language plpgsql as $$
+declare v text;
+begin
+  if p_user is null then execute 'set local role anon';
+  else
+    perform set_config('request.jwt.claims', json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+  end if;
+  begin execute p_sql into v; exception when others then v := 'ERR ' || sqlstate || ' ' || sqlerrm; end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return coalesce(v, 'NULL');
+end $$;
+create or replace function pg_temp.j(p_user uuid, p_sql text) returns jsonb language plpgsql as $$
+declare v text := pg_temp.q(p_user, p_sql);
+begin if v like 'ERR%' then return jsonb_build_object('error', v); end if; return v::jsonb; end $$;
+create or replace function pg_temp.chk(p_label text, p_actual text, p_expected text) returns void language plpgsql as $$
+begin
+  insert into t_report (ok, line) values (coalesce(p_actual like p_expected, false), case when p_actual like p_expected then 'PASS  ' || p_label
+    else 'FAIL  ' || p_label || '  got: ' || coalesce(p_actual, 'NULL') || '  expected: ' || p_expected end);
+end $$;
+create or replace function pg_temp.follow(a uuid, b uuid) returns jsonb language sql as $$ select pg_temp.j(a, format('select public.follow_user(%L)::text', b)) $$;
+create or replace function pg_temp.unfollow(a uuid, b uuid) returns jsonb language sql as $$ select pg_temp.j(a, format('select public.unfollow_user(%L)::text', b)) $$;
+create or replace function pg_temp.list(v uuid, u uuid, k text, s text default null, l int default 30, o int default 0) returns jsonb language sql as $$
+  select pg_temp.j(v, format('select public.get_follow_list(%L, %L, %L, %s, %s)::text', u, k, s, l, o)) $$;
+create or replace function pg_temp.admin(v uuid, f jsonb, s text, l int default 25, o int default 0) returns jsonb language sql as $$
+  select pg_temp.j(v, format('select public.admin_list_users_v2(%L::jsonb, %L, %s, %s)::text', f, s, l, o)) $$;
+create or replace function pg_temp.ids(r jsonb) returns text language sql as $$
+  select coalesce(string_agg(i ->> 'username', ',' order by ord), '') from jsonb_array_elements(r -> 'items') with ordinality t(i, ord) $$;
+do $$
+declare a uuid; b uuid; c uuid; d uuid; adm uuid; r jsonb; t text; i int;
+begin
+  perform pg_temp.chk('existing friendships, requests, messages, blocks, XP rows untouched',
+    (select (friendships = (select count(*) from public.friendships) and requests = (select count(*) from public.friend_requests)
+      and messages = (select count(*) from public.messages) and blocks = (select count(*) from public.user_blocks)
+      and xp = (select count(*) from public.xp_transactions))::text from t_before), 'true');
+  perform pg_temp.chk('every existing friendship is now a mutual follow (friends)',
+    (select count(*)::text from public.friendships f where not public.community_are_friends(f.user_low, f.user_high)), '0');
+  perform pg_temp.chk('no notification created by the migration', (select count(*)::text from public.notifications where type in ('new_follower', 'new_friend')), '0');
+  a := pg_temp.new_user('fa'); b := pg_temp.new_user('fb'); c := pg_temp.new_user('fc'); d := pg_temp.new_user('fd'); adm := pg_temp.new_user('fadm');
+  update public.profiles set role = 'admin' where id = adm;
+  r := pg_temp.follow(a, b);
+  perform pg_temp.chk('A follows B: following, not friends', (r ->> 'status') || ' ' || (r ->> 'i_follow') || ' ' || (r ->> 'is_friend'), 'following true false');
+  r := pg_temp.follow(a, b);
+  perform pg_temp.chk('following twice keeps one row', (select count(*)::text from public.user_follows where follower_id = a and followee_id = b), '1');
+  perform pg_temp.chk('self-follow refused by the function', pg_temp.follow(a, a) ->> 'error', 'invalid_user');
+  begin insert into public.user_follows values (a, a); perform pg_temp.chk('self-follow refused by the table', 'inserted', 'check');
+  exception when check_violation then perform pg_temp.chk('self-follow refused by the table', 'check', 'check'); end;
+  perform pg_temp.chk('B notified once: new_follower', (select count(*)::text || ' ' || max(type) from public.notifications where user_id = b and actor_id = a), '1 new_follower');
+  r := pg_temp.follow(b, a);
+  perform pg_temp.chk('B follows A back: friends', (r ->> 'status') || ' ' || (r ->> 'is_friend'), 'friends true');
+  perform pg_temp.chk('A notified: new_friend', (select max(type) from public.notifications where user_id = a and actor_id = b), 'new_friend');
+  perform pg_temp.chk('counts for A: 1 follower, 1 following, 1 friend', (select (public.social_counts(a))::text), '{"friends": 1, "followers": 1, "following": 1}');
+  perform pg_temp.chk('chat allowed for friends', (select (public.community_card(a, b) ->> 'can_message')), 'true');
+  t := pg_temp.q(a, format('select public.get_or_create_conversation(%L)::text', b));
+  perform pg_temp.chk('friends can open a conversation', (t::jsonb ->> 'ok'), 'true');
+  r := pg_temp.unfollow(a, b);
+  perform pg_temp.chk('A unfollows B: not friends, B still follows A', (r ->> 'is_friend') || ' ' || (r ->> 'i_follow') || ' ' || (r ->> 'follows_me'), 'false false true');
+  perform pg_temp.chk('chat no longer allowed', (select (public.community_card(a, b) ->> 'can_message')), 'false');
+  perform pg_temp.chk('relation as A sees B: incoming (B follows A)', public.community_card(a, b) ->> 'relation', 'incoming');
+  r := pg_temp.follow(a, b);
+  perform pg_temp.chk('follow again: friends again, no duplicate notification', (r ->> 'is_friend') || ' ' ||
+    (select count(*) from public.notifications where user_id = b and actor_id = a), 'true 2');
+  r := pg_temp.unfollow(a, b); r := pg_temp.unfollow(b, a);
+  perform pg_temp.chk('both unfollow: nobody follows anybody', (select count(*)::text from public.user_follows where follower_id in (a, b) and followee_id in (a, b)), '0');
+  perform pg_temp.follow(b, a); perform pg_temp.follow(c, a); perform pg_temp.follow(d, a); perform pg_temp.follow(a, c);
+  r := pg_temp.list(a, a, 'followers');
+  perform pg_temp.chk('A followers: 3, newest first', (((r ->> 'total') || ' ' || pg_temp.ids(r)) like '3 fd%')::text, 'true');
+  perform pg_temp.chk('friends list = followers ∩ following (only C)', pg_temp.list(a, a, 'friends') ->> 'total', '1');
+  perform pg_temp.chk('row flags for C in A''s followers: i_follow, follows_me, is_friend',
+    (select (i ->> 'i_follow') || (i ->> 'follows_me') || (i ->> 'is_friend') from jsonb_array_elements(pg_temp.list(a, a, 'followers') -> 'items') i
+      where (i ->> 'user_id')::uuid = c), 'truetruetrue');
+  perform pg_temp.chk('search by display name', pg_temp.list(a, a, 'followers', 'fb') ->> 'total', '1');
+  perform pg_temp.chk('search with no result', pg_temp.list(a, a, 'followers', 'zzzz') ->> 'total', '0');
+  r := pg_temp.list(a, a, 'followers', null, 2, 0);
+  perform pg_temp.chk('paging: 2 + 1, no duplicates', (jsonb_array_length(r -> 'items') + jsonb_array_length(pg_temp.list(a, a, 'followers', null, 2, 2) -> 'items'))::text
+    || ' ' || (r ->> 'has_more'), '3 true');
+  update public.profiles set is_public = false where id = a;
+  perform pg_temp.chk('private profile: lists hidden from non-friends', pg_temp.list(d, a, 'followers') ->> 'error', 'private');
+  perform pg_temp.chk('private profile: friends still see lists', pg_temp.list(c, a, 'followers') ->> 'ok', 'true');
+  update public.profiles set is_public = true where id = a;
+  t := pg_temp.q(a, format('select public.block_user(%L)::text', c));
+  perform pg_temp.chk('block removes follows both ways', (select count(*)::text from public.user_follows where (follower_id = a and followee_id = c) or (follower_id = c and followee_id = a)), '0');
+  perform pg_temp.chk('blocked user cannot follow', pg_temp.follow(c, a) ->> 'error', 'unavailable');
+  perform pg_temp.chk('blocker cannot follow the blocked user', pg_temp.follow(a, c) ->> 'error', 'unavailable');
+  perform pg_temp.chk('blocked user cannot read the blocker''s lists', pg_temp.list(c, a, 'followers') ->> 'error', 'unavailable');
+  insert into public.account_moderation (user_id, status, suspended_until, reason) values (d, 'suspended', now() + interval '1 day', 'test');
+  perform pg_temp.chk('suspended follower hidden from lists and counts', (pg_temp.list(a, a, 'followers') ->> 'total') || ' ' || (public.social_counts(a) ->> 'followers'), '1 1');
+  perform pg_temp.chk('cannot follow a suspended account', pg_temp.follow(b, d) ->> 'error', 'unavailable');
+  perform pg_temp.chk('suspended account cannot follow', pg_temp.follow(d, b) ->> 'error', 'ERR 42501 account_restricted');
+  t := pg_temp.q(b, format('select public.remove_friend(%L)::text', a));
+  perform pg_temp.chk('remove_friend when not friends', (t::jsonb ->> 'error'), 'not_friends');
+  t := pg_temp.q(a, format('select public.send_friend_request(%L)::text', b));
+  perform pg_temp.chk('send_friend_request = follow (B already follows A -> friends)', (t::jsonb ->> 'status'), 'friends');
+  t := pg_temp.q(a, format('select public.remove_friend(%L)::text', b));
+  perform pg_temp.chk('remove_friend = unfollow', (t::jsonb ->> 'status') || ' ' || public.community_are_friends(a, b), 'none false');
+  perform pg_temp.chk('friends overview: incoming = follows you', jsonb_array_length(pg_temp.j(a, 'select public.get_friends_overview()::text') -> 'incoming')::text, '1');
+  perform pg_temp.chk('learner cannot write follows directly', pg_temp.q(a, format('insert into public.user_follows values (%L, %L) returning 1', b, c)), 'ERR 42501%');
+  perform pg_temp.chk('learner cannot read other people''s follow rows', pg_temp.q(d, format('select count(*)::text from public.user_follows where follower_id = %L', b)), '0');
+  perform pg_temp.chk('learner cannot call the internal list', pg_temp.q(a, format('select public.social_list(%L, %L, ''followers'', null, 10, 0, true)::text', a, a)), 'ERR 42501%');
+  perform pg_temp.chk('learner cannot use admin user search', pg_temp.admin(a, '{}', 'joined_desc') ->> 'error', 'ERR 42501 not_authorized');
+  perform pg_temp.chk('anon cannot follow', pg_temp.q(null, format('select public.follow_user(%L)::text', a)), 'ERR 42501%');
+  update public.account_moderation set suspended_until = now() - interval '1 minute' where user_id = d;
+  insert into public.xp_transactions (user_id, source_type, amount, award_key) values (a, 'adjustment', 600, 'ft:' || a), (b, 'adjustment', 200, 'ft:' || b);
+  r := pg_temp.admin(adm, jsonb_build_object('search', (select username from public.profiles where id = a)), 'joined_desc');
+  perform pg_temp.chk('admin search by username', (r ->> 'total') || ' ' || (r -> 'items' -> 0 ->> 'xp'), '1 600');
+  perform pg_temp.chk('admin search by exact user id', pg_temp.admin(adm, jsonb_build_object('search', b::text), 'joined_desc') -> 'items' -> 0 ->> 'user_id', b::text);
+  perform pg_temp.chk('admin search, no result', pg_temp.admin(adm, '{"search": "nobody-at-all-xyz"}', 'joined_desc') ->> 'total', '0');
+  r := pg_temp.admin(adm, '{"search": "f", "joined": "today", "xp_min": 500, "status": "active"}', 'xp_desc');
+  perform pg_temp.chk('combined filters: active, joined today, XP >= 500', (r ->> 'total') || ' ' || (r -> 'items' -> 0 ->> 'user_id'), '1 ' || a::text);
+  perform pg_temp.chk('role filter', pg_temp.admin(adm, '{"role": "admin", "joined": "today"}', 'joined_desc') -> 'items' -> 0 ->> 'user_id', adm::text);
+  perform pg_temp.chk('followers_min filter', (select bool_and((i ->> 'followers')::int >= 1)::text from jsonb_array_elements(pg_temp.admin(adm, '{"followers_min": 1, "joined": "today"}', 'followers_desc', 100) -> 'items') i), 'true');
+  perform pg_temp.chk('activity "never": new accounts that never learned', (select bool_and((i ->> 'last_learning_day') is null)::text
+    from jsonb_array_elements(pg_temp.admin(adm, '{"activity": "never", "joined": "today"}', 'joined_desc', 100) -> 'items') i), 'true');
+  update public.account_moderation set suspended_until = now() + interval '1 day' where user_id = d;
+  perform pg_temp.chk('status filter: suspended', pg_temp.admin(adm, '{"status": "suspended", "joined": "today"}', 'joined_desc') -> 'items' -> 0 ->> 'user_id', d::text);
+  perform pg_temp.chk('admin follow list includes the suspended account with its status',
+    (select string_agg(i ->> 'status', ',') from jsonb_array_elements(pg_temp.j(adm, format('select public.admin_get_follow_list(%L, ''followers'', null, 50, 0)::text', a)) -> 'items') i
+      where (i ->> 'user_id')::uuid = d), 'suspended');
+  r := pg_temp.admin(adm, '{"joined": "today"}', 'xp_desc', 2, 0);
+  t := pg_temp.ids(r) || ',' || pg_temp.ids(pg_temp.admin(adm, '{"joined": "today"}', 'xp_desc', 2, 2)) || ',' || pg_temp.ids(pg_temp.admin(adm, '{"joined": "today"}', 'xp_desc', 2, 4));
+  perform pg_temp.chk('pages 2+2+1 cover the 5 test users once, XP order kept', (r ->> 'total') || ' ' ||
+    (select count(distinct x)::text from unnest(string_to_array(t, ',')) x where x <> '') || ' ' || split_part(t, ',', 1),
+    '5 5 ' || (select username from public.profiles where id = a));
+  perform pg_temp.chk('sorting is deterministic (same call, same order)', (pg_temp.ids(pg_temp.admin(adm, '{"joined": "today"}', 'friends_desc', 100))
+    = pg_temp.ids(pg_temp.admin(adm, '{"joined": "today"}', 'friends_desc', 100)))::text, 'true');
+  perform pg_temp.chk('username sort A-Z', (select bool_and(x.ok)::text from (select lower(i ->> 'username') >= lag(lower(i ->> 'username')) over (order by ord) ok
+     from jsonb_array_elements(pg_temp.admin(adm, '{"joined": "today"}', 'username_asc', 100) -> 'items') with ordinality t(i, ord)) x where x.ok is not null), 'true');
+  perform pg_temp.chk('invalid sort refused', pg_temp.admin(adm, '{}', 'drop_table') ->> 'error', 'invalid_sort');
+  r := pg_temp.j(adm, format('select public.admin_get_user(%L)::text', a));
+  perform pg_temp.chk('admin user details: XP, social counts, games played',
+    (r -> 'learning' ->> 'xp_total') || ' ' || (r -> 'community' ->> 'followers') || ' ' || (r -> 'learning' ->> 'games_played'), '600 1 0');
+  perform pg_temp.chk('admins see no email (owner only)', coalesce(r -> 'user' ->> 'email', 'hidden'), 'hidden');
+  perform pg_temp.chk('push channel for follow notifications', public.push_channel('new_follower') || ' ' || public.push_channel('new_friend'), 'social social');
+  perform pg_temp.chk('Arabic push text for a new follower',
+    ((select p.body from public.push_render((select n.id from public.notifications n where n.type = 'new_follower' order by n.created_at limit 1), 'ar') p) like '%بمتابعتك%')::text, 'true');
+  perform pg_temp.chk('English push text for a new friend',
+    ((select p.title from public.push_render((select n.id from public.notifications n where n.type = 'new_friend' order by n.created_at limit 1), 'en') p))::text, 'New Friend');
+end $$;
+do $$
+declare v text; f int;
+begin
+  select string_agg(line, E'\n' order by n), count(*) filter (where not ok) into v, f from t_report;
+  raise exception E'TEST REPORT\n%\n% checks, % failed%', v, (select count(*) from t_report), f, case when f = 0 then ' -- ALL PASSED' else '' end;
+end $$;

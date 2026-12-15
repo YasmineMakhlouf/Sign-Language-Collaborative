@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9936fb3c69a9dc94ca059b41d8f9b18a, type: 3}
+  m_Name: DarkTheme
+  m_EditorClassIdentifier: Assembly-CSharp::SawtakBeidak.Theming.ThemeDefinition
+  mode: 0
+  colors:
+  - role: 1
+    color: {r: 0.16470589, g: 0.105882354, b: 0.27058825, a: 1}
+  - role: 2
+    color: {r: 0.17254902, g: 0.11764706, b: 0.3019608, a: 1}
+  - role: 3
+    color: {r: 0.22745098, g: 0.16470589, b: 0.36078432, a: 1}
+  - role: 4
+    color: {r: 0.22745098, g: 0.15686275, b: 0.3764706, a: 1}
+  - role: 5
+    color: {r: 0.18431373, g: 0.12941177, b: 0.3137255, a: 1}
+  - role: 6
+    color: {r: 0.42352942, g: 0.33333334, b: 0.6509804, a: 1}
+  - role: 7
+    color: {r: 0.2, g: 0.14901961, b: 0.24705882, a: 1}
+  - role: 8
+    color: {r: 0.5411765, g: 0.4862745, b: 0.6117647, a: 1}
+  - role: 9
+    color: {r: 1, g: 1, b: 1, a: 1}
+  - role: 10
+    color: {r: 0.84313726, g: 0.8, b: 0.9411765, a: 1}
+  - role: 11
+    color: {r: 1, g: 1, b: 1, a: 1}
+  - role: 12
+    color: {r: 0.7882353, g: 0.69803923, b: 1, a: 1}
+  - role: 13
+    color: {r: 0.7058824, g: 0.54901963, b: 1, a: 1}
+  - role: 14
+    color: {r: 0.60784316, g: 0.41960785, b: 0.9490196, a: 1}
+  - role: 15
+    color: {r: 0.41568628, g: 0.2627451, b: 0.70980394, a: 1}
+  - role: 16
+    color: {r: 0.6627451, g: 0.49019608, b: 1, a: 1}
+  - role: 17
+    color: {r: 0.4392157, g: 0.28235295, b: 0.7607843, a: 1}
+  - role: 18
+    color: {r: 0.43529412, g: 0.39607844, b: 0.5294118, a: 1}
+  - role: 19
+    color: {r: 0.29411766, g: 0.2627451, b: 0.3882353, a: 1}
+  - role: 20
+    color: {r: 0.8509804, g: 0.8235294, b: 0.9098039, a: 1}
+  - role: 21
+    color: {r: 0.4862745, g: 0.43529412, b: 0.6, a: 1}
+  - role: 22
+    color: {r: 0.23137255, g: 0.15686275, b: 0.40784314, a: 1}
+  - role: 23
+    color: {r: 0.3529412, g: 0.24313726, b: 0.59607846, a: 1}
+  - role: 24
+    color: {r: 0.6117647, g: 0.50980395, b: 0.8784314, a: 1}
+  - role: 25
+    color: {r: 0.2901961, g: 0.20392157, b: 0.5019608, a: 1}
+  - role: 26
+    color: {r: 0.8235294, g: 0.7372549, b: 1, a: 1}
+  - role: 27
+    color: {r: 0.8117647, g: 0.7764706, b: 0.8901961, a: 1}
+  - role: 28
+    color: {r: 0.2901961, g: 0.22745098, b: 0.43137255, a: 1}
+  - role: 29
+    color: {r: 0.29411766, g: 0.24705882, b: 0.4, a: 1}
+  - role: 30
+    color: {r: 0.101960786, g: 0.07058824, b: 0.13333334, a: 1}
+  - role: 31
+    color: {r: 0.20392157, g: 0.14117648, b: 0.36862746, a: 1}
+  - role: 32
+    color: {r: 1, g: 0.47843137, b: 0.5411765, a: 1}
+  - role: 33
+    color: {r: 0.49411765, g: 0.8862745, b: 0.65882355, a: 1}

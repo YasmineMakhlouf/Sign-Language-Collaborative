@@ -1,0 +1,30 @@
+{
+    "name": "SawtakBeidak.HandTracking.MediaPipe",
+    "rootNamespace": "SawtakBeidak.HandTracking.MediaPipe",
+    "references": [
+        "SawtakBeidak.HandTracking",
+        "Mediapipe.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Google.Protobuf.dll",
+        "System.Buffers.dll",
+        "System.Memory.dll",
+        "System.Runtime.CompilerServices.Unsafe.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "SAWTAK_MEDIAPIPE"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.github.homuler.mediapipe",
+            "expression": "[0.16.3,0.17.0)",
+            "define": "SAWTAK_MEDIAPIPE"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e748d1975902734d8e28dcac602da89, type: 3}
+  m_Name: PicoChanMaterialMap
+  m_EditorClassIdentifier: Assembly-CSharp::SawtakBeidak.Learning.Character.CharacterMaterialMap
+  pairs:
+  - originalName: pico_bag_m
+    replacement: {fileID: 2100000, guid: 4f8a9edcead6f65479e45a8aa0b14c3c, type: 2}
+  - originalName: pico_body_m
+    replacement: {fileID: 2100000, guid: c9c8e0720d5dab340a9e48799c812d78, type: 2}
+  - originalName: pico_body_metal_m
+    replacement: {fileID: 2100000, guid: c3f8d43e6772f4a46b2b587f26d0b1e8, type: 2}
+  - originalName: pico_clothes_lens_m
+    replacement: {fileID: 2100000, guid: ed64093bed784fa4caa055581244072c, type: 2}
+  - originalName: pico_clothes_m
+    replacement: {fileID: 2100000, guid: 13baa7a49e5211149b6f6f024b7d6f0d, type: 2}
+  - originalName: pico_clothes_metal_m
+    replacement: {fileID: 2100000, guid: ff69cf6c7586d584ca4b55896ca42e34, type: 2}
+  - originalName: pico_eye_h_m
+    replacement: {fileID: 2100000, guid: 5932efb383bb6e54c93fe24781c01e7e, type: 2}
+  - originalName: pico_eye_m
+    replacement: {fileID: 2100000, guid: b8591f6940c38d14cabae6fad80e4dc4, type: 2}
+  - originalName: pico_face_m
+    replacement: {fileID: 2100000, guid: 1f4aab36e4bf40d469705215f4866581, type: 2}
+  - originalName: pico_hair_m
+    replacement: {fileID: 2100000, guid: 7781814fc9ebbf742a9eaf4d7a53faba, type: 2}

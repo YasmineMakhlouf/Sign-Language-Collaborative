@@ -1,0 +1,326 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03c0e4f30f8e7784582c2c074a72ca1c, type: 3}
+  m_Name: SignAnimationLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::SawtakBeidak.Learning.Character.SignAnimationLibrary
+  entries:
+  - key: 
+    number: 0
+    clip: {fileID: 7400000, guid: 96d9d5ec419321a4caebd4a404ebe9bf, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 1
+    clip: {fileID: 7400000, guid: f89dde0b3f74a314c996189a921da47e, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 2
+    clip: {fileID: 7400000, guid: 86164d6ebc2b107468eb915711802dd1, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 3
+    clip: {fileID: 7400000, guid: afedce1565c25be4bb4573626be3ed76, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 4
+    clip: {fileID: 7400000, guid: 1eb47be92c59c28459ca8deb4ca49354, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 5
+    clip: {fileID: 7400000, guid: f668001dc503a0f4494eeb8c9d8ff843, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 6
+    clip: {fileID: 7400000, guid: 8bf117484b49b4f468fd0b6ebb2b3c1e, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 7
+    clip: {fileID: 7400000, guid: ca4c0af1ffe415e4e9d2785e3fec378b, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 8
+    clip: {fileID: 7400000, guid: 42bad4dffe6b1a444a265ab0235b5f01, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 9
+    clip: {fileID: 7400000, guid: f86e48cc10c3aa34ba941de253507506, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: 
+    number: 10
+    clip: {fileID: 7400000, guid: e8db7680923669e449e2ae42a43d3a08, type: 2}
+    verified: 1
+    verifiedAgainst: User-verified Lebanese Sign Language reference
+    holdLastFrame: 1
+  - key: aleff
+    number: -1
+    clip: {fileID: 7400000, guid: aafbc565fa12f894ea12cbc62a683b15, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: bb
+    number: -1
+    clip: {fileID: 7400000, guid: 16f70ce93f0548f4dac5e676049a94a6, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: taa
+    number: -1
+    clip: {fileID: 7400000, guid: 28577b4ee3369ed4eb70255a2438adbb, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: thaa
+    number: -1
+    clip: {fileID: 7400000, guid: 8246efe116b09d34e8345adcda98e9c9, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: jeem
+    number: -1
+    clip: {fileID: 7400000, guid: 600c8275771a4fe40be30a43a368a579, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: haa
+    number: -1
+    clip: {fileID: 7400000, guid: 7a4b90541ab790147b0581403661a47f, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: khaa
+    number: -1
+    clip: {fileID: 7400000, guid: 51091d37522069f40947cd8f2fcf692d, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: dal
+    number: -1
+    clip: {fileID: 7400000, guid: 9731ce89e0cc7c64ba33e43b75e59230, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: thal
+    number: -1
+    clip: {fileID: 7400000, guid: 4e4b50f8b119cb14a9f84e8732d430b4, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: ra
+    number: -1
+    clip: {fileID: 7400000, guid: b955e19cedcd6c04781b3605e4377612, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: zay
+    number: -1
+    clip: {fileID: 7400000, guid: d0a35f5d913d8864697f2f95d0909af7, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: seen
+    number: -1
+    clip: {fileID: 7400000, guid: 8bc7f4c6bc5ebeb4ab1f34e98f0bbe65, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: sheen
+    number: -1
+    clip: {fileID: 7400000, guid: 9f79ea069f61fd041bb09772ca4a1dbf, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: saad
+    number: -1
+    clip: {fileID: 7400000, guid: 7e635387ed39782449eef9dc9b954a3d, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: dhad
+    number: -1
+    clip: {fileID: 7400000, guid: d7d402c8d2c54b942b2064139a573beb, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: ta
+    number: -1
+    clip: {fileID: 7400000, guid: f942404de159c404bb713e683ef8ac06, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: dha
+    number: -1
+    clip: {fileID: 7400000, guid: aaa191953f33e0b42974a662369dc596, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: ain
+    number: -1
+    clip: {fileID: 7400000, guid: cec3eeef9242a034380e4caa640d5b3c, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: ghain
+    number: -1
+    clip: {fileID: 7400000, guid: 7ffb11718a5d58e4496cab0008653dc7, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: fa
+    number: -1
+    clip: {fileID: 7400000, guid: 0566acc736ffbd144a9fae0b26df2e34, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: gaaf
+    number: -1
+    clip: {fileID: 7400000, guid: 2099b000643d8514c988947b37944e09, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: kaaf
+    number: -1
+    clip: {fileID: 7400000, guid: 65b9a908c1092e24e9060e2335e1b79a, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: laam
+    number: -1
+    clip: {fileID: 7400000, guid: bdb478fd2cd90264e8661e27945dec2f, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: meem
+    number: -1
+    clip: {fileID: 7400000, guid: d706b8ef9a83b4c409171fb5cb583a2f, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: nun
+    number: -1
+    clip: {fileID: 7400000, guid: 77d70e940e853e84ea84914f5e1bc3b5, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: ha
+    number: -1
+    clip: {fileID: 7400000, guid: 230525d9e6b940742aaa5ef5bc0c4da0, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: waw
+    number: -1
+    clip: {fileID: 7400000, guid: bf710f10bdb75ef47a57b1d605947de8, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: ya
+    number: -1
+    clip: {fileID: 7400000, guid: a01e34cc055910b4e875f7e24e340c8d, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: la
+    number: -1
+    clip: {fileID: 7400000, guid: c8c301a86f5f86642ad16d4c92252ecd, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: al
+    number: -1
+    clip: {fileID: 7400000, guid: f28ca31b3e083724a9e9c9a37084703b, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: toot
+    number: -1
+    clip: {fileID: 7400000, guid: e39db7ab608cf094480fbc8081012fb5, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Letters unit (connected
+      2026-11-13)
+    holdLastFrame: 1
+  - key: Cough
+    number: -1
+    clip: {fileID: 7400000, guid: 62365c8d55546d44ba2de772ad2bb4f5, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Health unit (connected
+      2026-11-16)
+    holdLastFrame: 1
+  - key: Fever
+    number: -1
+    clip: {fileID: 7400000, guid: a432f4f30fdd73042bd862db94b426f6, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Health unit (connected
+      2026-11-16)
+    holdLastFrame: 1
+  - key: Oxygen
+    number: -1
+    clip: {fileID: 7400000, guid: b622e461cd76f20439b3e2ceaae6a62a, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Health unit (connected
+      2026-11-16)
+    holdLastFrame: 1
+  - key: Pain
+    number: -1
+    clip: {fileID: 7400000, guid: b75a395a24ffe2047b5d1f20f69b20e3, type: 2}
+    verified: 1
+    verifiedAgainst: Created by the project owner for the Health unit (connected
+      2026-11-16)
+    holdLastFrame: 1
